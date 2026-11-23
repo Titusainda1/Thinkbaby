@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Shop · thinkbaby</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f2f2ef; background: #101010; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(circle at 20% 0%, #343434, transparent 32rem), #101010; }
+    .topbar { height: 68px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #ffffff20; padding:0 24px; }
+    .brand, .back { color:#eee; text-decoration:none; } .brand { display:flex; align-items:center; gap:10px; font-weight:800; } .brand img { width:36px; height:36px; border-radius:11px; }
+    .back { border:1px solid #494949; border-radius:9px; padding:8px 11px; }
+    main { width:min(980px, calc(100% - 28px)); margin:34px auto; }
+    h1 { margin:0 0 6px; } .subtitle { color:#aaa; margin-bottom:24px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
+    .item { position:relative; min-height:180px; display:flex; flex-direction:column; border:1px solid #454545; border-radius:18px; padding:18px; background:#1b1b1b; }
+    .item.premium { background:linear-gradient(145deg,#332b46,#171717); border-color:#71618d; }
+    .emoji { font-size:32px; } h2 { margin:12px 0 5px; font-size:16px; } p { color:#aaa; font-size:12px; line-height:1.5; }
+    button { margin-top:auto; border:0; border-radius:9px; padding:10px 12px; color:#111; background:#e8e8e8; font-weight:800; cursor:pointer; }
+    .premium button { color:#ddd; background:#ffffff14; border:1px solid #777; }
+    .owner-tools { display:grid; gap:8px; margin:18px 0; border:1px solid #454545; border-radius:14px; padding:14px; background:#181818; }
+    .owner-tools input { border:1px solid #4a4a4a; border-radius:8px; padding:9px; color:#eee; background:#101010; }
+    #shop-error { min-height:18px; color:#ffc4c4; font-size:12px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
+    <a class="back" href="{{ url_for('index') }}">← Back</a>
+  </header>
+  <main>
+    <h1>Thinkbaby Shop</h1>
+    <div class="subtitle">Customize your account with profile tags.</div>
+    <div id="shop-error" role="alert"></div>
+    {% if role_rank >= 5 %}
+    <form class="owner-tools" id="tag-form">
+      <strong>👑 Owner tag creator</strong>
+      <input name="name" placeholder="Tag name" maxlength="30" required>
+      <input name="emoji" placeholder="Emoji" maxlength="8">
+      <input name="description" placeholder="Description" maxlength="160">
+      <label><input name="is_premium" type="checkbox"> Premium</label>
+      <button type="submit">Add customizable tag</button>
+    </form>
+    {% endif %}
+    <section class="grid">
+      {% for item in items %}
+      <article class="item {% if item['is_premium'] %}premium{% endif %}">
+        <span class="emoji">{{ item['emoji'] or '🏷️' }}</span>
+        <h2>{{ item['name'] }}</h2>
+        <p>{{ item['description'] }}</p>
+        <button type="button" data-item="{{ item['id'] }}" {% if item['is_premium'] %}disabled{% endif %}>
+          {% if item['is_premium'] %}Coming soon{% else %}Equip tag{% endif %}
+        </button>
+      </article>
+      {% endfor %}
+    </section>
+  </main>
+  <script>
+    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const error = document.getElementById("shop-error");
+    document.querySelectorAll("[data-item]").forEach((button) => button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      const response = await fetch("/api/shop/select", {
+        method: "POST",
+        headers: {"Content-Type":"application/json","X-CSRF-Token":csrf},
+        body: JSON.stringify({item_id:Number(button.dataset.item)})
+      });
+      const data = await response.json();
+      if (!response.ok) error.textContent = data.error || "Tag could not be equipped.";
+      else error.textContent = `Equipped: ${data.tag}`;
+    }));
+    const form = document.getElementById("tag-form");
+    if (form) form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const formData = new FormData(form);
+      const response = await fetch("/api/shop/items", {
+        method:"POST",
+        headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
+        body:JSON.stringify({
+          name:formData.get("name"),
+          emoji:formData.get("emoji"),
+          description:formData.get("description"),
+          is_premium:formData.get("is_premium") === "on"
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) error.textContent = data.error || "Tag could not be created.";
+      else location.reload();
+    });
+  </script>
+</body>
+</html>

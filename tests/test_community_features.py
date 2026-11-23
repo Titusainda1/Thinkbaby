@@ -108,6 +108,35 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_owner_slash_command_can_warn_member(self):
+        response = self.client.post(
+            "/api/commands",
+            json={"command": "/warn MemberOne Test warning"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        with thinkbaby.app.app_context():
+            warning = thinkbaby.get_db().execute(
+                "SELECT reason FROM warnings WHERE user_id = ?", (self.member_id,)
+            ).fetchone()
+        self.assertEqual(warning["reason"], "Test warning")
+
+    def test_owner_can_equip_shop_tag(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            item_id = database.execute(
+                "INSERT INTO shop_items (name, emoji, description) "
+                "VALUES ('Cozy', '☁️', 'Calm tag')"
+            ).lastrowid
+            database.commit()
+        response = self.client.post(
+            "/api/shop/select",
+            json={"item_id": item_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["tag"], "☁️ Cozy")
+
     def test_owner_password_can_be_reset_with_a_hidden_prompt(self):
         password = "new-owner-password"
         result = thinkbaby.app.test_cli_runner().invoke(

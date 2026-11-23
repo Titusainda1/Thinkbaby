@@ -6,6 +6,8 @@ import secrets
 import socket
 import sqlite3
 import time
+import uuid
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from urllib.parse import urljoin, urlsplit
@@ -24,9 +26,11 @@ from flask import (
     render_template,
     request,
     session,
+    send_from_directory,
     url_for,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
 
 app = Flask(__name__, instance_relative_config=True)
 os.makedirs(app.instance_path, exist_ok=True)
@@ -40,8 +44,10 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("THINKBABY_HTTPS") == "1",
+    UPLOAD_FOLDER=os.path.join(app.instance_path, "uploads"),
 )
 app.secret_key = os.environ.get("THINKBABY_SECRET_KEY") or secrets.token_hex(32)
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
 REQUEST_TIMEOUT = (5, 15)
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -115,7 +121,11 @@ def init_db():
             bio TEXT NOT NULL DEFAULT '',
             avatar_filename TEXT NOT NULL DEFAULT '',
             email TEXT,
-            trial_mod_until TEXT
+            trial_mod_until TEXT,
+            banner_filename TEXT NOT NULL DEFAULT '',
+            custom_tag TEXT NOT NULL DEFAULT '',
+            muted_until TEXT,
+            banned_at TEXT
         );
         CREATE TABLE IF NOT EXISTS invitations (
             id INTEGER PRIMARY KEY,
@@ -124,6 +134,29 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             used_by INTEGER REFERENCES users(id),
             used_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS warnings (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            staff_id INTEGER NOT NULL REFERENCES users(id),
+            reason TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS moderation_actions (
+            id INTEGER PRIMARY KEY,
+            staff_id INTEGER NOT NULL REFERENCES users(id),
+            target_id INTEGER NOT NULL REFERENCES users(id),
+            action TEXT NOT NULL,
+            details TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS shop_items (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            emoji TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            is_premium INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
         CREATE TABLE IF NOT EXISTS channels (
             id INTEGER PRIMARY KEY,
@@ -161,6 +194,12 @@ def init_db():
         database.execute("ALTER TABLE users ADD COLUMN email TEXT")
     if "trial_mod_until" not in user_columns:
         database.execute("ALTER TABLE users ADD COLUMN trial_mod_until TEXT")
+    for column in ("banner_filename", "custom_tag", "muted_until", "banned_at"):
+        if column not in user_columns:
+            default = " TEXT"
+            if column in {"banner_filename", "custom_tag"}:
+                default = " TEXT NOT NULL DEFAULT ''"
+            database.execute(f"ALTER TABLE users ADD COLUMN {column}{default}")
 
     message_columns = {
         row["name"] for row in database.execute("PRAGMA table_info(messages)")
@@ -219,6 +258,15 @@ def load_user_and_check_csrf():
         SET role = 'Member', trial_mod_until = NULL
         WHERE role = 'Trial Mod'
           AND (trial_mod_until IS NULL OR trial_mod_until <= ?)
+        """,
+        (datetime.now(timezone.utc).isoformat(timespec="seconds"),),
+    )
+    database.execute(
+        """
+        UPDATE users
+        SET muted_until = NULL
+        WHERE muted_until IS NOT NULL
+          AND muted_until <= ?
         """,
         (datetime.now(timezone.utc).isoformat(timespec="seconds"),),
     )
@@ -437,14 +485,18 @@ def message_dict(row, viewer_id, viewer_role):
         "avatar_url": (
             url_for("static", filename="thinkbaby.png")
             if row["avatar_filename"] == "thinkbaby.png"
-            else None
+            else (
+                url_for("uploaded_file", filename=row["avatar_filename"])
+                if row["avatar_filename"]
+                else None
+            )
         ),
         "content": row["content"],
         "created_at": row["created_at"],
         "deleted": row["deleted_at"] is not None,
         "can_delete": (
             row["user_id"] == viewer_id
-            or ROLE_RANK[viewer_role] >= ROLE_RANK["Moderator"]
+            or ROLE_RANK[viewer_role] >= ROLE_RANK["Trial Mod"]
         ),
     }
 
@@ -474,6 +526,99 @@ def index():
     )
 
 
+@app.get("/uploads/<path:filename>")
+@login_required
+def uploaded_file(filename):
+    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+
+
+def save_profile_image(upload, prefix):
+    if upload is None or not upload.filename:
+        return None
+    filename = secure_filename(upload.filename)
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in {"png", "jpg", "jpeg", "gif", "webp"}:
+        return "invalid"
+    upload.stream.seek(0, 2)
+    size = upload.stream.tell()
+    upload.stream.seek(0)
+    if size > 5 * 1024 * 1024:
+        return "large"
+    stored_name = f"{prefix}-{uuid.uuid4().hex}.{extension}"
+    upload.save(os.path.join(app.config["UPLOAD_FOLDER"], stored_name))
+    return stored_name
+
+
+@app.get("/shop")
+@login_required
+def shop():
+    database = get_db()
+    if database.execute("SELECT id FROM shop_items LIMIT 1").fetchone() is None:
+        database.executemany(
+            "INSERT INTO shop_items (name, emoji, description, is_premium) "
+            "VALUES (?, ?, ?, ?)",
+            (
+                ("Cozy", "☁️", "A calm pastel community tag.", 0),
+                ("Stargazer", "✨", "For members who reach for more.", 0),
+                ("Neon", "⚡", "A bright, energetic profile tag.", 0),
+                ("Premium", "💎", "Premium cosmetics — coming soon.", 1),
+            ),
+        )
+        database.commit()
+    items = database.execute(
+        "SELECT id, name, emoji, description, is_premium "
+        "FROM shop_items ORDER BY is_premium, id"
+    ).fetchall()
+    return render_template(
+        "shop.html",
+        user=g.user,
+        items=items,
+        role_rank=ROLE_RANK[g.user["role"]],
+        role_badges=ROLE_BADGES,
+    )
+
+
+@app.post("/api/shop/select")
+@login_required
+def select_shop_tag():
+    data = request.get_json(silent=True) or {}
+    item_id = data.get("item_id")
+    if not isinstance(item_id, int):
+        return jsonify(error="Choose a valid shop item."), 400
+    item = get_db().execute(
+        "SELECT name, emoji, is_premium FROM shop_items WHERE id = ?", (item_id,)
+    ).fetchone()
+    if item is None:
+        return jsonify(error="Shop item not found."), 404
+    if item["is_premium"]:
+        return jsonify(error="Premium is coming soon."), 409
+    tag = f"{item['emoji']} {item['name']}" if item["emoji"] else item["name"]
+    get_db().execute(
+        "UPDATE users SET custom_tag = ? WHERE id = ?", (tag, g.user["id"])
+    )
+    get_db().commit()
+    return jsonify(tag=tag)
+
+
+@app.post("/api/shop/items")
+@staff_required("Owner")
+def create_shop_item():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()[:30]
+    emoji = str(data.get("emoji", "")).strip()[:8]
+    description = str(data.get("description", "")).strip()[:160]
+    is_premium = 1 if data.get("is_premium") is True else 0
+    if not name:
+        return jsonify(error="A tag name is required."), 400
+    cursor = get_db().execute(
+        "INSERT INTO shop_items (name, emoji, description, is_premium) "
+        "VALUES (?, ?, ?, ?)",
+        (name, emoji, description, is_premium),
+    )
+    get_db().commit()
+    return jsonify(id=cursor.lastrowid, name=name), 201
+
+
 @app.route("/profile", methods=["GET", "POST"])
 @login_required
 def profile():
@@ -482,14 +627,31 @@ def profile():
         if len(bio) > 280:
             flash("Your bio must be 280 characters or fewer.", "error")
         else:
-            get_db().execute(
-                "UPDATE users SET bio = ? WHERE id = ?", (bio, g.user["id"])
-            )
+            database = get_db()
+            avatar = save_profile_image(request.files.get("avatar"), f"avatar-{g.user['id']}")
+            banner = save_profile_image(request.files.get("banner"), f"banner-{g.user['id']}")
+            if avatar == "invalid" or banner == "invalid":
+                flash("Images must be PNG, JPG, JPEG, GIF, or WebP.", "error")
+                return redirect(url_for("profile"))
+            if avatar == "large" or banner == "large":
+                flash("Images must be 5 MB or smaller.", "error")
+                return redirect(url_for("profile"))
+            updates = {"bio": bio}
+            if isinstance(avatar, str):
+                updates["avatar_filename"] = avatar
+            if isinstance(banner, str):
+                updates["banner_filename"] = banner
+            for column, value in updates.items():
+                database.execute(
+                    f"UPDATE users SET {column} = ? WHERE id = ?",
+                    (value, g.user["id"]),
+                )
             get_db().commit()
             flash("Your profile has been updated.", "success")
             return redirect(url_for("profile"))
     profile_user = get_db().execute(
-        "SELECT id, username, role, bio, avatar_filename, created_at "
+        "SELECT id, username, role, bio, avatar_filename, banner_filename, "
+        "custom_tag, created_at "
         "FROM users WHERE id = ?",
         (g.user["id"],),
     ).fetchone()
@@ -500,7 +662,8 @@ def profile():
 @login_required
 def member_profile(username):
     profile_user = get_db().execute(
-        "SELECT id, username, role, bio, avatar_filename, created_at "
+        "SELECT id, username, role, bio, avatar_filename, banner_filename, "
+        "custom_tag, created_at "
         "FROM users WHERE username = ? COLLATE NOCASE",
         (username,),
     ).fetchone()
@@ -540,7 +703,9 @@ def login():
                 (username,),
             ).fetchone()
             password_hash = user["password_hash"] if user else DUMMY_PASSWORD_HASH
-            if user is not None and check_password_hash(password_hash, password):
+            if user is not None and user["banned_at"] is not None:
+                error = "This account has been banned."
+            elif user is not None and check_password_hash(password_hash, password):
                 database.execute("DELETE FROM login_attempts WHERE ip_address = ?", (ip_address,))
                 database.commit()
                 session.clear()
@@ -698,6 +863,13 @@ def send_message():
     data = request.get_json(silent=True) or {}
     if not isinstance(data, dict):
         return jsonify(error="Message text is required."), 400
+    if g.user["muted_until"] is not None:
+        muted_until = g.user["muted_until"]
+        try:
+            if datetime.fromisoformat(muted_until) > datetime.now(timezone.utc):
+                return jsonify(error="You are muted."), 403
+        except ValueError:
+            pass
     content = data.get("content")
     channel_slug = data.get("channel", "general")
     if not isinstance(content, str):
@@ -742,7 +914,7 @@ def delete_message(message_id):
     ).fetchone()
     if row is None:
         return jsonify(error="Message not found."), 404
-    may_moderate = ROLE_RANK[g.user["role"]] >= ROLE_RANK["Moderator"]
+    may_moderate = ROLE_RANK[g.user["role"]] >= ROLE_RANK["Trial Mod"]
     if row["user_id"] != g.user["id"] and not may_moderate:
         return jsonify(error="You cannot remove that message."), 403
     if row["deleted_at"] is None:
@@ -836,6 +1008,207 @@ def clear_user_messages(user_id):
     )
     database.commit()
     return jsonify(username=target["username"]), 200
+
+
+def parse_duration(value):
+    match = re.fullmatch(r"(\d+)(m|h|d)", (value or "").strip().lower())
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit = match.group(2)
+    if amount < 1:
+        return None
+    if unit == "m":
+        return timedelta(minutes=amount)
+    if unit == "h":
+        return timedelta(hours=amount)
+    return timedelta(days=amount)
+
+
+@app.post("/api/commands")
+@staff_required("Trial Mod")
+def run_staff_command():
+    data = request.get_json(silent=True) or {}
+    command_line = data.get("command", "").strip() if isinstance(data, dict) else ""
+    if not command_line.startswith("/"):
+        return jsonify(error="Slash commands must start with /."), 400
+    parts = command_line.split(maxsplit=3)
+    command = parts[0].lower()
+    args = parts[1:]
+    actor_rank = ROLE_RANK[g.user["role"]]
+    database = get_db()
+
+    if command == "/help":
+        allowed = ["help", "warn", "mute", "delete", "purge"]
+        if actor_rank >= ROLE_RANK["Moderator"]:
+            allowed += ["unmute"]
+        if actor_rank >= ROLE_RANK["Admin"]:
+            allowed += ["role", "invite", "ban", "unban"]
+        if actor_rank >= ROLE_RANK["Owner"]:
+            allowed += ["announce"]
+        return jsonify(commands=[f"/{item}" for item in allowed])
+
+    if command == "/delete":
+        if len(args) != 1 or not args[0].isdigit():
+            return jsonify(error="Usage: /delete <message-id>"), 400
+        message = database.execute(
+            "SELECT messages.id, messages.user_id, users.role "
+            "FROM messages JOIN users ON users.id = messages.user_id "
+            "WHERE messages.id = ?",
+            (int(args[0]),),
+        ).fetchone()
+        if message is None:
+            return jsonify(error="Message not found."), 404
+        if ROLE_RANK[message["role"]] >= actor_rank:
+            return jsonify(error="You can only delete messages below your role."), 403
+        database.execute(
+            "UPDATE messages SET content='[message removed]', "
+            "deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), deleted_by=? "
+            "WHERE id=?",
+            (g.user["id"], message["id"]),
+        )
+        database.commit()
+        return jsonify(result="Message deleted.")
+
+    if command == "/purge":
+        if len(args) not in {1, 2}:
+            return jsonify(error="Usage: /purge <username> [count]"), 400
+        target = database.execute(
+            "SELECT id, role FROM users WHERE username=? COLLATE NOCASE",
+            (args[0],),
+        ).fetchone()
+        if target is None:
+            return jsonify(error="User not found."), 404
+        if ROLE_RANK[target["role"]] >= actor_rank:
+            return jsonify(error="You can only purge users below your role."), 403
+        count = int(args[1]) if len(args) == 2 and args[1].isdigit() else 100
+        count = max(1, min(count, 500))
+        database.execute(
+            """
+            UPDATE messages
+            SET content='[message removed]',
+                deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                deleted_by=?
+            WHERE id IN (
+                SELECT id FROM messages
+                WHERE user_id=? AND deleted_at IS NULL
+                ORDER BY id DESC LIMIT ?
+            )
+            """,
+            (g.user["id"], target["id"], count),
+        )
+        database.commit()
+        return jsonify(result=f"Purged up to {count} messages.")
+
+    if command in {"/warn", "/mute", "/unmute", "/ban", "/unban"}:
+        if len(args) < 1:
+            return jsonify(error=f"Usage: {command} <username>"), 400
+        target = database.execute(
+            "SELECT id, username, role FROM users WHERE username=? COLLATE NOCASE",
+            (args[0],),
+        ).fetchone()
+        if target is None:
+            return jsonify(error="User not found."), 404
+        if target["role"] == "Owner" or ROLE_RANK[target["role"]] >= actor_rank:
+            return jsonify(error="You can only manage users below your role."), 403
+
+        if command == "/warn":
+            reason = " ".join(args[1:]) if len(args) > 1 else "No reason provided"
+            database.execute(
+                "INSERT INTO warnings (user_id, staff_id, reason) VALUES (?, ?, ?)",
+                (target["id"], g.user["id"], reason[:500]),
+            )
+            database.execute(
+                "INSERT INTO moderation_actions (staff_id, target_id, action, details) "
+                "VALUES (?, ?, 'warn', ?)",
+                (g.user["id"], target["id"], reason[:500]),
+            )
+            database.commit()
+            return jsonify(result=f"{target['username']} was warned.")
+
+        if command == "/mute":
+            duration = parse_duration(args[1] if len(args) > 1 else "")
+            if duration is None:
+                return jsonify(error="Usage: /mute <username> <30m|1h|1d>"), 400
+            if actor_rank == ROLE_RANK["Trial Mod"] and duration > timedelta(hours=1):
+                return jsonify(error="Trial Mods can mute for up to 1 hour."), 403
+            if actor_rank == ROLE_RANK["Moderator"] and duration > timedelta(days=1):
+                return jsonify(error="Moderators can mute for up to 1 day."), 403
+            if actor_rank == ROLE_RANK["Admin"] and duration > timedelta(days=30):
+                return jsonify(error="Admins can mute for up to 30 days."), 403
+            until = (datetime.now(timezone.utc) + duration).isoformat(timespec="seconds")
+            database.execute(
+                "UPDATE users SET muted_until=? WHERE id=?", (until, target["id"])
+            )
+            database.commit()
+            return jsonify(result=f"{target['username']} was muted.")
+
+        if command == "/unmute":
+            if actor_rank < ROLE_RANK["Moderator"]:
+                return jsonify(error="Only Moderators and above can unmute users."), 403
+            database.execute(
+                "UPDATE users SET muted_until=NULL WHERE id=?", (target["id"],)
+            )
+            database.commit()
+            return jsonify(result=f"{target['username']} was unmuted.")
+
+        if command in {"/ban", "/unban"}:
+            if actor_rank < ROLE_RANK["Admin"]:
+                return jsonify(error="Only Admins and above can ban users."), 403
+            banned_at = datetime.now(timezone.utc).isoformat(timespec="seconds") if command == "/ban" else None
+            database.execute(
+                "UPDATE users SET banned_at=? WHERE id=?", (banned_at, target["id"])
+            )
+            database.commit()
+            return jsonify(result=f"{target['username']} was {'banned' if command == '/ban' else 'unbanned'}.")
+
+    if command == "/role":
+        if actor_rank < ROLE_RANK["Admin"]:
+            return jsonify(error="Only Admins and above can change roles."), 403
+        if len(args) < 2:
+            return jsonify(error="Usage: /role <username> <Trial Mod|Moderator|Admin|Member>"), 400
+        role = " ".join(args[1:])
+        if role not in ROLE_NAMES or role == "Owner" or ROLE_RANK[role] >= actor_rank:
+            return jsonify(error="You cannot assign that role."), 403
+        target = database.execute(
+            "SELECT id, role FROM users WHERE username=? COLLATE NOCASE", (args[0],)
+        ).fetchone()
+        if target is None:
+            return jsonify(error="User not found."), 404
+        if target["role"] == "Owner" or ROLE_RANK[target["role"]] >= actor_rank:
+            return jsonify(error="You can only manage users below your role."), 403
+        database.execute("UPDATE users SET role=? WHERE id=?", (role, target["id"]))
+        database.commit()
+        return jsonify(result=f"{args[0]} is now {role}.")
+
+    if command == "/invite":
+        if actor_rank < ROLE_RANK["Admin"]:
+            return jsonify(error="Only Admins and above can create invitations."), 403
+        code = secrets.token_urlsafe(24)
+        database.execute(
+            "INSERT INTO invitations (code_hash, created_by) VALUES (?, ?)",
+            (hashlib.sha256(code.encode("utf-8")).hexdigest(), g.user["id"]),
+        )
+        database.commit()
+        return jsonify(result=url_for("register", invite=code, _external=True))
+
+    if command == "/announce":
+        if actor_rank < ROLE_RANK["Owner"]:
+            return jsonify(error="Only the Owner can announce."), 403
+        text = " ".join(args).strip()[:1000]
+        if not text:
+            return jsonify(error="Usage: /announce <message>"), 400
+        channel = database.execute(
+            "SELECT id FROM channels WHERE slug='general'"
+        ).fetchone()
+        database.execute(
+            "INSERT INTO messages (user_id, channel_id, content) VALUES (?, ?, ?)",
+            (g.user["id"], channel["id"], f"📢 {text}"),
+        )
+        database.commit()
+        return jsonify(result="Announcement posted.")
+
+    return jsonify(error="Unknown slash command. Use /help."), 404
 
 
 @app.post("/api/invitations")

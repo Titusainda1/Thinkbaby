@@ -143,6 +143,8 @@
       <a href="{{ url_for('profile') }}" aria-label="Your profile">
         {% if user["avatar_filename"] == "thinkbaby.png" %}
         <img class="account-avatar" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+        {% elif user["avatar_filename"] %}
+        <img class="account-avatar" src="{{ url_for('uploaded_file', filename=user['avatar_filename']) }}" alt="">
         {% else %}
         <span class="account-avatar" aria-hidden="true">{{ user["username"][:1]|upper }}</span>
         {% endif %}
@@ -150,6 +152,7 @@
       <div class="identity">
         <strong>{{ user["username"] }}</strong>
         <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
+        {% if user["custom_tag"] %}<span class="role-pill">{{ user["custom_tag"] }}</span>{% endif %}
       </div>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -175,6 +178,7 @@
       </nav>
       <div class="sidebar-links">
         <a class="sidebar-link" href="{{ url_for('profile') }}">◉ &nbsp; My profile</a>
+        <a class="sidebar-link" href="{{ url_for('shop') }}">🛍️ &nbsp; Shop</a>
       </div>
       {% if role_rank >= 2 %}
       <details class="staff-panel">
@@ -238,7 +242,7 @@
           <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="Message #thinkbaby…" aria-label="Write a message" required>
           <button class="send-button" type="submit" aria-label="Send message">↑</button>
         </form>
-        <div class="chat-hint"><span>Enter to send · 1000 characters max</span><span>Polling live</span></div>
+        <div class="chat-hint"><span>Enter to send · /help for staff commands · 1000 chars</span><span>Polling live</span></div>
         <div class="error-line" id="chat-error" role="alert"></div>
       </div>
     </section>
@@ -343,6 +347,25 @@
       const content = input.value.trim();
       if (!content) return;
       chatError.textContent = "";
+      if (content.startsWith("/")) {
+        try {
+          const response = await api("/api/commands", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ command: content })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Command could not be run.");
+          input.value = "";
+          chatError.textContent = data.result
+            ? data.result
+            : (data.commands ? `Commands: ${data.commands.join(" ")}` : "Command completed.");
+          await loadMessages();
+        } catch (error) {
+          chatError.textContent = error.message || "Command could not be run.";
+        }
+        return;
+      }
       try {
         const response = await api("/api/messages", {
           method: "POST",

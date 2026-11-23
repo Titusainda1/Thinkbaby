@@ -17,7 +17,7 @@
     .back { border: 1px solid #494949; border-radius: 9px; padding: 8px 11px; text-decoration: none; font-size: 12px; }
     main { width: min(680px, calc(100% - 28px)); margin: 34px auto; }
     .profile-card { overflow: hidden; border: 1px solid #3c3c3c; border-radius: 18px; background: #1a1a1a; box-shadow: 0 24px 70px #0007; }
-    .banner { height: 190px; background: linear-gradient(0deg, #0009, #0001), url("{{ url_for('static', filename='thinkbaby.png') }}") center 35% / cover; filter: grayscale(1); }
+    .banner { height: 190px; background: linear-gradient(0deg, #0009, #0001), url("{% if profile_user['banner_filename'] %}{{ url_for('uploaded_file', filename=profile_user['banner_filename']) }}{% else %}{{ url_for('static', filename='thinkbaby.png') }}{% endif %}") center 35% / cover; }
     .profile-content { position: relative; padding: 0 26px 26px; }
     .avatar { display: grid; width: 94px; height: 94px; place-items: center; overflow: hidden; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
     .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -27,6 +27,8 @@
     label { display: block; margin: 20px 0 7px; color: #d4d4d4; font-size: 12px; font-weight: 700; }
     textarea { width: 100%; min-height: 116px; resize: vertical; border: 1px solid #494949; border-radius: 10px; padding: 12px; outline: none; color: #f1f1f1; background: #101010; font: inherit; font-size: 13px; line-height: 1.5; }
     textarea:focus { border-color: #bcbcbc; box-shadow: 0 0 0 3px #ffffff18; }
+    input[type="file"] { width: 100%; border: 1px solid #494949; border-radius: 10px; padding: 9px; color: #bbb; background: #101010; font-size: 12px; }
+    .tag { display: inline-flex; margin-left: 7px; border: 1px solid #666; border-radius: 999px; padding: 4px 8px; color: #eee; background: #ffffff12; font-size: 10px; }
     button { border: 0; border-radius: 9px; padding: 10px 14px; color: #111; background: linear-gradient(135deg, #eee, #aaa); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
     .notice { margin: 14px 0; border-radius: 8px; padding: 10px 12px; font-size: 12px; }
     .notice.success { color: #e5e5e5; background: #ffffff12; }
@@ -50,21 +52,28 @@
         <div class="avatar">
           {% if profile_user["avatar_filename"] == "thinkbaby.png" %}
           <img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+          {% elif profile_user["avatar_filename"] %}
+          <img src="{{ url_for('uploaded_file', filename=profile_user['avatar_filename']) }}" alt="">
           {% else %}
           {{ profile_user["username"][:1]|upper }}
           {% endif %}
         </div>
         <h1>{{ profile_user["username"] }}</h1>
         <span class="role">{{ role_badges[profile_user["role"]] }} {{ profile_user["role"] }}</span>
+        {% if profile_user["custom_tag"] %}<span class="tag">{{ profile_user["custom_tag"] }}</span>{% endif %}
         {% for category, message in get_flashed_messages(with_categories=true) %}
         <div class="notice {{ category }}" role="status">{{ message }}</div>
         {% endfor %}
         {% if editable %}
-        <form method="post" action="{{ url_for('profile') }}">
+        <form method="post" action="{{ url_for('profile') }}" enctype="multipart/form-data">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label for="bio">About you</label>
           <textarea id="bio" name="bio" maxlength="280" placeholder="A few words about you…">{{ profile_user["bio"] }}</textarea>
           <div class="count">280 characters max</div>
+          <label for="avatar">Profile picture (PNG, JPG, GIF, or WebP)</label>
+          <input id="avatar" name="avatar" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp">
+          <label for="banner">Profile banner (PNG, JPG, GIF, or WebP)</label>
+          <input id="banner" name="banner" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp">
           <button type="submit">Save profile</button>
         </form>
         {% else %}
