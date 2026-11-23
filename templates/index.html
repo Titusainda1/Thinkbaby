@@ -149,7 +149,7 @@
       </a>
       <div class="identity">
         <strong>{{ user["username"] }}</strong>
-        <span class="role-pill">{{ user["role"] }}</span>
+        <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
       </div>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -176,12 +176,19 @@
       <div class="sidebar-links">
         <a class="sidebar-link" href="{{ url_for('profile') }}">◉ &nbsp; My profile</a>
       </div>
-      {% if role_rank >= 4 %}
+      {% if role_rank >= 2 %}
       <details class="staff-panel">
-        <summary>Members &amp; roles</summary>
+        <summary>
+          {% if role_rank >= 5 %}👑 Owner panel
+          {% elif role_rank >= 4 %}⭐ Admin panel
+          {% elif role_rank >= 3 %}🛡️🛡️ Moderator panel
+          {% else %}🕒 Trial moderator panel{% endif %}
+        </summary>
         <div class="staff-content">
           <div class="staff-actions">
+            {% if role_rank >= 4 %}
             <button type="button" id="create-invite">Create one-time invite</button>
+            {% endif %}
             <button type="button" id="refresh-staff">Refresh members</button>
           </div>
           <div id="invite-result" class="invite-code" aria-live="polite"></div>
@@ -282,7 +289,7 @@
       name.append(profileLink);
       const role = document.createElement("span");
       role.className = "message-role";
-      role.textContent = message.role;
+      role.textContent = `${message.role_badge ? message.role_badge + " " : ""}${message.role}`;
       const time = document.createElement("time");
       time.className = "message-time";
       time.dateTime = message.created_at;
@@ -359,7 +366,7 @@
       frameEmpty.hidden = true;
     });
 
-    {% if role_rank >= 4 %}
+    {% if role_rank >= 2 %}
     const staffError = document.getElementById("staff-error");
     const roleNames = {{ role_names|tojson }};
 
@@ -377,26 +384,41 @@
         const row = document.createElement("div");
         row.className = "staff-row";
         const label = document.createElement("span");
-        label.textContent = `${user.username} · ${user.role}`;
+        const badge = {{ role_badges|tojson }}[user.role] || "";
+        let expiry = "";
+        if (user.role === "Trial Mod" && user.trial_mod_until) {
+          expiry = ` · until ${new Date(user.trial_mod_until).toLocaleString()}`;
+        }
+        label.textContent = `${badge ? badge + " " : ""}${user.username} · ${user.role}${expiry}`;
         row.append(label);
-        if (user.role !== "Owner") {
+        if (actorRank >= 4 && roleRanks[user.role] < actorRank) {
           const select = document.createElement("select");
           select.setAttribute("aria-label", `Role for ${user.username}`);
           roleNames.filter((role) => role !== "Owner").forEach((role) => {
             if (roleRanks[role] < actorRank) {
               const option = document.createElement("option");
               option.value = role;
-              option.textContent = role;
+              option.textContent = ({{ role_badges|tojson }}[role] ? {{ role_badges|tojson }}[role] + " " : "") + role;
               option.selected = role === user.role;
               select.append(option);
             }
           });
           if (select.options.length) {
             select.addEventListener("change", async () => {
+              let days = null;
+              if (select.value === "Trial Mod") {
+                const entered = window.prompt("How many days should this trial last? (1–7)", "7");
+                days = entered === null ? null : Number(entered);
+                if (!Number.isInteger(days) || days < 1 || days > 7) {
+                  staffError.textContent = "Trial moderator time must be 1–7 days.";
+                  refreshStaff();
+                  return;
+                }
+              }
               const result = await api("/api/roles", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: user.username, role: select.value })
+                body: JSON.stringify({ username: user.username, role: select.value, days })
               });
               const resultData = await result.json();
               if (!result.ok) staffError.textContent = resultData.error || "Role could not be updated.";
@@ -405,12 +427,26 @@
             row.append(select);
           }
         }
+        if (actorRank >= 4 && user.role !== "Owner" && roleRanks[user.role] < actorRank) {
+          const clear = document.createElement("button");
+          clear.type = "button";
+          clear.textContent = "Clear messages";
+          clear.addEventListener("click", async () => {
+            if (!window.confirm(`Remove all messages by ${user.username}?`)) return;
+            const result = await api(`/api/users/${user.id}/messages`, { method: "DELETE" });
+            const resultData = await result.json();
+            if (!result.ok) staffError.textContent = resultData.error || "Messages could not be cleared.";
+            else await loadMessages();
+          });
+          row.append(clear);
+        }
         list.append(row);
       });
     }
 
     document.getElementById("refresh-staff").addEventListener("click", refreshStaff);
-    document.getElementById("create-invite").addEventListener("click", async () => {
+    const createInvite = document.getElementById("create-invite");
+    if (createInvite) createInvite.addEventListener("click", async () => {
       const result = await api("/api/invitations", { method: "POST" });
       const data = await result.json();
       const output = document.getElementById("invite-result");

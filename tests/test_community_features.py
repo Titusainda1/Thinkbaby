@@ -66,6 +66,48 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["role"], "Moderator")
 
+    def test_owner_can_assign_timed_trial_moderator(self):
+        response = self.client.post(
+            "/api/roles",
+            json={"username": "MemberOne", "role": "Trial Mod", "days": 3},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT role, trial_mod_until FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+        self.assertEqual(row["role"], "Trial Mod")
+        self.assertIsNotNone(row["trial_mod_until"])
+
+    def test_trial_duration_must_be_between_one_and_seven_days(self):
+        response = self.client.post(
+            "/api/roles",
+            json={"username": "MemberOne", "role": "Trial Mod", "days": 8},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_moderator_cannot_assign_roles(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            moderator_id = database.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                ("ModOne", generate_password_hash("test-password"), "Moderator"),
+            ).lastrowid
+            database.commit()
+        client = thinkbaby.app.test_client()
+        with client.session_transaction() as session:
+            session["user_id"] = moderator_id
+            session["_csrf_token"] = "mod-csrf-token"
+        response = client.post(
+            "/api/roles",
+            json={"username": "MemberOne", "role": "Trial Mod", "days": 2},
+            headers={"X-CSRF-Token": "mod-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_owner_password_can_be_reset_with_a_hidden_prompt(self):
         password = "new-owner-password"
         result = thinkbaby.app.test_cli_runner().invoke(

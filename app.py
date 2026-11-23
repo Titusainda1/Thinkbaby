@@ -6,6 +6,7 @@ import secrets
 import socket
 import sqlite3
 import time
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from urllib.parse import urljoin, urlsplit
 
@@ -57,6 +58,13 @@ ROLE_RANK = {
     "Owner": 5,
 }
 ROLE_NAMES = tuple(ROLE_RANK)
+ROLE_BADGES = {
+    "Member": "",
+    "Trial Mod": "🕒",
+    "Moderator": "🛡️🛡️",
+    "Admin": "⭐",
+    "Owner": "👑",
+}
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{3,24}$")
 EMAIL_PATTERN = re.compile(
     r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
@@ -106,7 +114,8 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             bio TEXT NOT NULL DEFAULT '',
             avatar_filename TEXT NOT NULL DEFAULT '',
-            email TEXT
+            email TEXT,
+            trial_mod_until TEXT
         );
         CREATE TABLE IF NOT EXISTS invitations (
             id INTEGER PRIMARY KEY,
@@ -150,6 +159,8 @@ def init_db():
         )
     if "email" not in user_columns:
         database.execute("ALTER TABLE users ADD COLUMN email TEXT")
+    if "trial_mod_until" not in user_columns:
+        database.execute("ALTER TABLE users ADD COLUMN trial_mod_until TEXT")
 
     message_columns = {
         row["name"] for row in database.execute("PRAGMA table_info(messages)")
@@ -201,8 +212,19 @@ def csrf_token():
 @app.before_request
 def load_user_and_check_csrf():
     user_id = session.get("user_id")
+    database = get_db()
+    database.execute(
+        """
+        UPDATE users
+        SET role = 'Member', trial_mod_until = NULL
+        WHERE role = 'Trial Mod'
+          AND (trial_mod_until IS NULL OR trial_mod_until <= ?)
+        """,
+        (datetime.now(timezone.utc).isoformat(timespec="seconds"),),
+    )
+    database.commit()
     g.user = (
-        get_db().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        database.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if user_id is not None
         else None
     )
@@ -216,7 +238,7 @@ def load_user_and_check_csrf():
 
 @app.context_processor
 def add_template_helpers():
-    return {"csrf_token": csrf_token}
+    return {"csrf_token": csrf_token, "role_badges": ROLE_BADGES}
 
 
 @app.after_request
@@ -410,6 +432,7 @@ def message_dict(row, viewer_id, viewer_role):
         "id": row["id"],
         "username": row["username"],
         "role": row["role"],
+        "role_badge": ROLE_BADGES[row["role"]],
         "profile_url": url_for("member_profile", username=row["username"]),
         "avatar_url": (
             url_for("static", filename="thinkbaby.png")
@@ -445,6 +468,7 @@ def index():
         role_rank=ROLE_RANK[g.user["role"]],
         role_ranks=ROLE_RANK,
         role_names=ROLE_NAMES,
+        role_badges=ROLE_BADGES,
         channels=channels,
         channel=channel,
     )
@@ -737,16 +761,17 @@ def delete_message(message_id):
 
 
 @app.get("/api/staff")
-@staff_required("Admin")
+@staff_required("Trial Mod")
 def list_staff():
     rows = get_db().execute(
-        "SELECT id, username, role FROM users ORDER BY username COLLATE NOCASE"
+        "SELECT id, username, role, trial_mod_until "
+        "FROM users ORDER BY username COLLATE NOCASE"
     ).fetchall()
     return jsonify(users=[dict(row) for row in rows])
 
 
 @app.post("/api/roles")
-@staff_required("Admin")
+@staff_required("Trial Mod")
 def update_role():
     data = request.get_json(silent=True) or {}
     if not isinstance(data, dict):
@@ -755,6 +780,9 @@ def update_role():
     role = data.get("role")
     if not isinstance(username, str) or role not in ROLE_NAMES or role == "Owner":
         return jsonify(error="Choose a valid username and non-owner role."), 400
+    actor_rank = ROLE_RANK[g.user["role"]]
+    if actor_rank < ROLE_RANK["Admin"]:
+        return jsonify(error="Your role panel cannot assign roles."), 403
 
     database = get_db()
     target = database.execute(
@@ -763,15 +791,51 @@ def update_role():
     ).fetchone()
     if target is None:
         return jsonify(error="User not found."), 404
-    actor_rank = ROLE_RANK[g.user["role"]]
     if target["role"] == "Owner" or ROLE_RANK[target["role"]] >= actor_rank:
         return jsonify(error="You can only manage users below your role."), 403
     if ROLE_RANK[role] >= actor_rank:
         return jsonify(error="You cannot assign a role equal to or above your own."), 403
+    trial_mod_until = None
+    if role == "Trial Mod":
+        days = data.get("days")
+        if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 7:
+            return jsonify(error="Trial moderator time must be 1–7 days."), 400
+        trial_mod_until = (
+            datetime.now(timezone.utc) + timedelta(days=days)
+        ).isoformat(timespec="seconds")
 
-    database.execute("UPDATE users SET role = ? WHERE id = ?", (role, target["id"]))
+    database.execute(
+        "UPDATE users SET role = ?, trial_mod_until = ? WHERE id = ?",
+        (role, trial_mod_until, target["id"]),
+    )
     database.commit()
     return jsonify(username=username.strip(), role=role)
+
+
+@app.delete("/api/users/<int:user_id>/messages")
+@staff_required("Admin")
+def clear_user_messages(user_id):
+    database = get_db()
+    target = database.execute(
+        "SELECT id, username, role FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    if target is None:
+        return jsonify(error="User not found."), 404
+    actor_rank = ROLE_RANK[g.user["role"]]
+    if target["role"] == "Owner" or ROLE_RANK[target["role"]] >= actor_rank:
+        return jsonify(error="You can only manage users below your role."), 403
+    database.execute(
+        """
+        UPDATE messages
+        SET content = '[message removed]',
+            deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+            deleted_by = ?
+        WHERE user_id = ? AND deleted_at IS NULL
+        """,
+        (g.user["id"], target["id"]),
+    )
+    database.commit()
+    return jsonify(username=target["username"]), 200
 
 
 @app.post("/api/invitations")

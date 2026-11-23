@@ -55,7 +55,7 @@
           {% endif %}
         </div>
         <h1>{{ profile_user["username"] }}</h1>
-        <span class="role">{{ profile_user["role"] }}</span>
+        <span class="role">{{ role_badges[profile_user["role"]] }} {{ profile_user["role"] }}</span>
         {% for category, message in get_flashed_messages(with_categories=true) %}
         <div class="notice {{ category }}" role="status">{{ message }}</div>
         {% endfor %}
