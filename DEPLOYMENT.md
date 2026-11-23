@@ -28,6 +28,11 @@ domains to get around network filtering.
    Public registration is enabled: anyone who can reach the approved site URL
    can create a Member account. Email is optional, stored privately, and not
    used for verification or email delivery.
+   To change an existing owner's password, run
+   `flask --app app reset-owner-password --username Titus` in the Railway
+   service shell (replace `Titus` with the configured owner username). Enter
+   the new password at the hidden prompt; do not put it in a command or source
+   file.
 5. Enable the Railway-provided domain only after confirming the service and
    domain are allowed by the network administrator. If access is blocked,
    request an allowlist exception from that administrator.

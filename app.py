@@ -837,6 +837,39 @@ def init_owners():
     click.echo("Created owner account(s): " + ", ".join(missing_owners))
 
 
+@app.cli.command("reset-owner-password")
+@click.option(
+    "--username",
+    type=click.Choice(OWNER_USERNAMES, case_sensitive=False),
+    prompt="Owner username",
+)
+def reset_owner_password(username):
+    """Set an owner's password using a hidden interactive prompt."""
+    database = get_db()
+    owner = database.execute(
+        "SELECT id, username FROM users "
+        "WHERE username = ? COLLATE NOCASE AND role = 'Owner'",
+        (username,),
+    ).fetchone()
+    if owner is None:
+        raise click.ClickException("That owner account does not exist.")
+
+    password = click.prompt(
+        "New password",
+        hide_input=True,
+        confirmation_prompt=True,
+    )
+    if len(password) < 12:
+        raise click.ClickException("Owner passwords must be at least 12 characters.")
+
+    database.execute(
+        "UPDATE users SET password_hash = ? WHERE id = ?",
+        (generate_password_hash(password), owner["id"]),
+    )
+    database.commit()
+    click.echo("Updated the password for owner account " + owner["username"] + ".")
+
+
 @app.cli.command("generate-secret")
 def generate_secret():
     """Print a strong secret key for THINKBABY_SECRET_KEY."""

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 import app as thinkbaby
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 class CommunityFeaturesTest(unittest.TestCase):
@@ -65,6 +65,33 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["role"], "Moderator")
+
+    def test_owner_password_can_be_reset_with_a_hidden_prompt(self):
+        password = "new-owner-password"
+        result = thinkbaby.app.test_cli_runner().invoke(
+            args=["reset-owner-password", "--username", "Titus"],
+            input=password + "\n" + password + "\n",
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertNotIn(password, result.output)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT password_hash FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()
+        self.assertTrue(check_password_hash(row["password_hash"], password))
+
+    def test_owner_password_reset_rejects_short_password(self):
+        result = thinkbaby.app.test_cli_runner().invoke(
+            args=["reset-owner-password", "--username", "Titus"],
+            input="short\nshort\n",
+        )
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("at least 12 characters", result.output)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT password_hash FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()
+        self.assertTrue(check_password_hash(row["password_hash"], "test-password"))
 
     def test_profile_bio_can_be_saved(self):
         response = self.client.post(
