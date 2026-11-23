@@ -7,7 +7,8 @@ domains to get around network filtering.
 ## Set up the service
 
 1. Connect this repository to a Railway project and deploy it. Railway uses
-   `railway.json` to install the Python requirements and start Gunicorn.
+   `railway.json` to install the Python requirements and start Gunicorn. The
+   start command expands Railway's injected `PORT` before binding the server.
 2. Add a Railway volume to the web service with mount path `/data`.
 3. Set these service variables:
 
