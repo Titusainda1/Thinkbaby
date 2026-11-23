@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='thinkbaby.png') }}">
+  <title>{{ profile_user["username"] }} · thinkbaby</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f0f0ee; background: #101010; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0%, #303030 0, transparent 34rem), #101010; }
+    a { color: #e6e6e6; }
+    .topbar { display: flex; height: 68px; align-items: center; justify-content: space-between; border-bottom: 1px solid #ffffff20; padding: 0 24px; background: #111e; }
+    .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 750; }
+    .brand img { width: 36px; height: 36px; border: 1px solid #777; border-radius: 11px; object-fit: cover; }
+    .back { border: 1px solid #494949; border-radius: 9px; padding: 8px 11px; text-decoration: none; font-size: 12px; }
+    main { width: min(680px, calc(100% - 28px)); margin: 34px auto; }
+    .profile-card { overflow: hidden; border: 1px solid #3c3c3c; border-radius: 18px; background: #1a1a1a; box-shadow: 0 24px 70px #0007; }
+    .banner { height: 190px; background: linear-gradient(0deg, #0009, #0001), url("{{ url_for('static', filename='thinkbaby.png') }}") center 35% / cover; filter: grayscale(1); }
+    .profile-content { position: relative; padding: 0 26px 26px; }
+    .avatar { display: grid; width: 94px; height: 94px; place-items: center; overflow: hidden; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    h1 { margin: 13px 0 4px; font-size: 25px; letter-spacing: -.04em; }
+    .role { display: inline-flex; border: 1px solid #555; border-radius: 999px; padding: 4px 9px; color: #d3d3d3; font-size: 11px; }
+    .bio { margin: 22px 0; color: #c4c4c4; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+    label { display: block; margin: 20px 0 7px; color: #d4d4d4; font-size: 12px; font-weight: 700; }
+    textarea { width: 100%; min-height: 116px; resize: vertical; border: 1px solid #494949; border-radius: 10px; padding: 12px; outline: none; color: #f1f1f1; background: #101010; font: inherit; font-size: 13px; line-height: 1.5; }
+    textarea:focus { border-color: #bcbcbc; box-shadow: 0 0 0 3px #ffffff18; }
+    button { border: 0; border-radius: 9px; padding: 10px 14px; color: #111; background: linear-gradient(135deg, #eee, #aaa); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .notice { margin: 14px 0; border-radius: 8px; padding: 10px 12px; font-size: 12px; }
+    .notice.success { color: #e5e5e5; background: #ffffff12; }
+    .notice.error { color: #ffc9c9; background: #8d292933; }
+    .count { margin-top: 6px; color: #888; font-size: 10px; text-align: right; }
+    @media (max-width: 520px) { .topbar { padding: 0 14px; } .banner { height: 145px; } .profile-content { padding: 0 18px 22px; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">
+      <img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+      <span>thinkbaby</span>
+    </a>
+    <a class="back" href="{{ url_for('index') }}">← Back to channels</a>
+  </header>
+  <main>
+    <section class="profile-card" aria-label="Member profile">
+      <div class="banner" aria-hidden="true"></div>
+      <div class="profile-content">
+        <div class="avatar">
+          {% if profile_user["avatar_filename"] == "thinkbaby.png" %}
+          <img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+          {% else %}
+          {{ profile_user["username"][:1]|upper }}
+          {% endif %}
+        </div>
+        <h1>{{ profile_user["username"] }}</h1>
+        <span class="role">{{ profile_user["role"] }}</span>
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+        <div class="notice {{ category }}" role="status">{{ message }}</div>
+        {% endfor %}
+        {% if editable %}
+        <form method="post" action="{{ url_for('profile') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="bio">About you</label>
+          <textarea id="bio" name="bio" maxlength="280" placeholder="A few words about you…">{{ profile_user["bio"] }}</textarea>
+          <div class="count">280 characters max</div>
+          <button type="submit">Save profile</button>
+        </form>
+        {% else %}
+          {% if profile_user["bio"] %}
+          <p class="bio">{{ profile_user["bio"] }}</p>
+          {% else %}
+          <p class="bio">No profile bio yet.</p>
+          {% endif %}
+        {% endif %}
+      </div>
+    </section>
+  </main>
+</body>
+</html>

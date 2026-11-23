@@ -4,110 +4,149 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='thinkbaby.png') }}">
   <title>Thinkbaby — Browse &amp; Chat</title>
   <style>
     :root {
       color-scheme: dark;
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #eef2ff;
-      background: #0b1020;
+      color: #f0f0ee;
+      background: #101010;
       font-synthesis: none;
-      --panel: #121a2d;
-      --panel-raised: #18233b;
-      --line: #283550;
-      --muted: #9aa8c2;
-      --accent: #a78bfa;
-      --accent-strong: #8b5cf6;
-      --mint: #5eead4;
+      --panel: #191919;
+      --panel-raised: #222;
+      --line: #343434;
+      --muted: #a1a1a1;
+      --accent: #e5e5e5;
+      --accent-strong: #c4c4c4;
+      --mint: #d3d3d3;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 12% 0%, #27204b 0, transparent 34rem), #0b1020; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 12% 0%, #292929 0, transparent 34rem), #101010; }
     button, input { font: inherit; }
     button { cursor: pointer; }
-    .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; border-bottom: 1px solid #ffffff12; background: #0b1020d9; }
+    .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; border-bottom: 1px solid #ffffff12; background: #101010e8; }
     .brand { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
-    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: linear-gradient(140deg, #a78bfa, #5eead4); color: #15132b; font-size: 19px; font-weight: 900; box-shadow: 0 6px 22px #8b5cf633; }
+    .brand-mark { width: 38px; height: 38px; object-fit: cover; border: 1px solid #777; border-radius: 12px; }
     .brand-name { font-size: 19px; font-weight: 750; letter-spacing: -.04em; }
     .brand-caption { margin-top: 2px; color: var(--muted); font-size: 11px; }
     .account { display: flex; align-items: center; gap: 13px; }
     .identity { text-align: right; line-height: 1.25; }
     .identity strong { display: block; font-size: 13px; }
     .identity span { color: var(--muted); font-size: 11px; }
-    .role-pill { display: inline-flex; align-items: center; border: 1px solid #a78bfa45; border-radius: 999px; padding: 3px 8px; color: #d7c7ff !important; background: #a78bfa16; font-size: 10px !important; }
+    .role-pill { display: inline-flex; align-items: center; border: 1px solid #ffffff38; border-radius: 999px; padding: 3px 8px; color: #e4e4e4 !important; background: #ffffff10; font-size: 10px !important; }
     .logout { border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; color: #dbe3f4; background: #ffffff08; }
     .logout:hover { border-color: #667394; background: #ffffff12; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, .85fr); gap: 18px; max-width: 1600px; height: calc(100vh - 72px); min-height: 600px; margin: 0 auto; padding: 18px; }
-    .panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(155deg, #151e33, #101729 68%); box-shadow: 0 20px 60px #00000025; }
+    .layout { display: grid; grid-template-columns: 220px minmax(0, 1.2fr) minmax(340px, .9fr); gap: 14px; max-width: 1700px; height: calc(100vh - 108px); margin: 0 auto; padding: 16px; }
+    .panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(155deg, #202020, #151515 68%); box-shadow: 0 20px 60px #00000045; }
     .panel-head { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 17px; border-bottom: 1px solid var(--line); }
     .panel-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
     .panel-subtitle { margin-top: 3px; color: var(--muted); font-size: 11px; }
-    .panel-icon { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #a78bfa30; border-radius: 10px; color: #c4b5fd; background: #a78bfa12; }
-    .live { display: inline-flex; align-items: center; gap: 6px; color: #8ce9d7; font-size: 11px; }
+    .panel-icon { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #ffffff30; border-radius: 10px; color: #e3e3e3; background: #ffffff12; }
+    .live { display: inline-flex; align-items: center; gap: 6px; color: #d3d3d3; font-size: 11px; }
     .live::before { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px #5eead499; content: ""; }
     .browser-form { display: flex; gap: 9px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
-    .url-input, .chat-input, .staff-input { min-width: 0; border: 1px solid #34415d; border-radius: 10px; outline: none; color: #f1f5ff; background: #0c1323; }
+    .url-input, .chat-input, .staff-input { min-width: 0; border: 1px solid #494949; border-radius: 10px; outline: none; color: #f1f1f1; background: #111; }
     .url-input { flex: 1; padding: 10px 13px; font-size: 12px; }
-    .url-input:focus, .chat-input:focus, .staff-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #a78bfa20; }
-    .primary { border: 0; border-radius: 10px; padding: 10px 15px; color: #17142a; background: linear-gradient(135deg, #c4b5fd, #5eead4); font-size: 12px; font-weight: 750; }
+    .url-input:focus, .chat-input:focus, .staff-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #ffffff20; }
+    .primary { border: 0; border-radius: 10px; padding: 10px 15px; color: #111; background: linear-gradient(135deg, #f4f4f4, #a8a8a8); font-size: 12px; font-weight: 750; }
     .primary:hover { filter: brightness(1.07); }
     .browser-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
-    .frame-empty { display: grid; flex: 1; place-content: center; justify-items: center; gap: 9px; color: #7d89a4; background: linear-gradient(150deg, #10182a, #0d1424); text-align: center; }
-    .frame-empty b { color: #cbd5e1; font-size: 14px; }
+    .frame-empty { display: grid; flex: 1; place-content: center; justify-items: center; gap: 9px; color: #999; background: linear-gradient(150deg, #1a1a1a, #111); text-align: center; }
+    .frame-empty b { color: #e0e0e0; font-size: 14px; }
     .frame-empty span { font-size: 12px; }
     .chat-panel { position: relative; }
     .chat-feed { display: flex; flex: 1; flex-direction: column; gap: 13px; overflow-y: auto; padding: 17px 15px; scroll-behavior: smooth; }
     .welcome { margin: auto 0; padding: 22px 12px; color: var(--muted); text-align: center; }
-    .welcome-mark { display: grid; width: 48px; height: 48px; place-items: center; margin: 0 auto 13px; border: 1px solid #a78bfa35; border-radius: 16px; color: #c4b5fd; background: #a78bfa14; font-size: 22px; }
+    .welcome-mark { display: grid; width: 48px; height: 48px; place-items: center; margin: 0 auto 13px; border: 1px solid #ffffff35; border-radius: 16px; color: #e5e5e5; background: #ffffff14; font-size: 22px; }
     .welcome strong { display: block; margin-bottom: 5px; color: #e4e9f4; font-size: 14px; }
     .welcome span { font-size: 12px; line-height: 1.6; }
     .message { display: flex; align-items: flex-start; gap: 9px; }
-    .avatar { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border-radius: 10px; color: #e4ddff; background: linear-gradient(145deg, #7255bd, #433874); font-size: 12px; font-weight: 800; }
+    .avatar { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; overflow: hidden; border-radius: 10px; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
+    .avatar img, .account-avatar { width: 100%; height: 100%; object-fit: cover; }
+    .account-avatar { display: block; width: 38px; height: 38px; border: 1px solid #777; border-radius: 50%; }
     .message-main { min-width: 0; flex: 1; }
     .message-meta { display: flex; align-items: center; gap: 7px; margin: 1px 0 4px; }
     .message-name { color: #e3e9f5; font-size: 11px; font-weight: 700; }
     .message-time { color: #75829c; font-size: 10px; }
-    .message-role { border-radius: 5px; padding: 2px 5px; color: #cabaff; background: #a78bfa18; font-size: 9px; }
+    .message-role { border-radius: 5px; padding: 2px 5px; color: #e3e3e3; background: #ffffff18; font-size: 9px; }
+    .message-user { color: inherit; text-decoration: none; }
+    .message-user:hover { text-decoration: underline; }
     .message-text { color: #c5cee0; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
     .message-text.removed { color: #7f8aa2; font-style: italic; }
     .delete-message { float: right; border: 0; padding: 0 4px; color: #8995ac; background: transparent; font-size: 10px; }
     .delete-message:hover { color: #fca5a5; }
-    .chat-compose { padding: 12px; border-top: 1px solid var(--line); background: #11192b; }
+    .chat-compose { padding: 12px; border-top: 1px solid var(--line); background: #191919; }
     .chat-form { display: flex; gap: 8px; }
     .chat-input { flex: 1; padding: 11px 12px; font-size: 12px; }
-    .send-button { width: 42px; border: 0; border-radius: 10px; color: #17142a; background: linear-gradient(135deg, #c4b5fd, #5eead4); font-weight: 900; }
+    .send-button { width: 42px; border: 0; border-radius: 10px; color: #111; background: linear-gradient(135deg, #eee, #aaa); font-weight: 900; }
     .chat-hint { display: flex; justify-content: space-between; margin: 8px 2px 0; color: #75829c; font-size: 10px; }
     .error-line { min-height: 16px; margin: 4px 2px 0; color: #fca5a5; font-size: 11px; }
-    .staff-panel { margin: 0 12px 12px; border: 1px solid #384360; border-radius: 11px; background: #151e32; }
+    .staff-panel { margin: 12px; border: 1px solid #444; border-radius: 11px; background: #1b1b1b; }
     .staff-panel summary { padding: 10px 12px; color: #d6dcf0; cursor: pointer; font-size: 11px; font-weight: 700; }
     .staff-content { display: grid; gap: 9px; padding: 0 11px 12px; }
     .staff-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #c7d0e2; font-size: 11px; }
-    .staff-row select { max-width: 130px; border: 1px solid #34415d; border-radius: 7px; padding: 6px; color: #e5e7eb; background: #0c1323; font-size: 10px; }
+    .staff-row select { max-width: 130px; border: 1px solid #494949; border-radius: 7px; padding: 6px; color: #eee; background: #111; font-size: 10px; }
     .staff-actions { display: flex; gap: 7px; }
     .staff-actions button { border: 1px solid #42506d; border-radius: 7px; padding: 6px 8px; color: #e5e7eb; background: #ffffff0a; font-size: 10px; }
     .invite-code { color: var(--mint); overflow-wrap: anywhere; font-size: 11px; }
-    @media (max-width: 850px) {
-      .layout { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
-      .browser-panel { min-height: 58vh; }
+    .community-panel { padding: 11px; gap: 15px; overflow-y: auto; background: #171717; }
+    .server-banner { position: relative; display: flex; min-height: 116px; align-items: end; overflow: hidden; border: 1px solid #555; border-radius: 13px; padding: 12px; background: #292929; }
+    .server-banner::before { position: absolute; inset: 0; background: linear-gradient(0deg, #000e, #0002), url("{{ url_for('static', filename='thinkbaby.png') }}") center 38% / cover; content: ""; opacity: .8; }
+    .server-banner-copy { position: relative; display: grid; gap: 3px; text-shadow: 0 2px 8px #000; }
+    .server-banner-copy small { color: #d0d0d0; font-size: 9px; font-weight: 800; letter-spacing: .14em; }
+    .server-banner-copy strong { font-size: 16px; }
+    .channel-heading { display: flex; justify-content: space-between; padding: 0 6px; color: #8f8f8f; font-size: 9px; font-weight: 800; letter-spacing: .11em; }
+    .channel-list { display: grid; gap: 4px; margin-top: -9px; }
+    .channel-link, .sidebar-link { display: flex; align-items: center; gap: 10px; border-radius: 8px; padding: 9px 10px; color: #bcbcbc; text-decoration: none; font-size: 12px; }
+    .channel-link:hover, .sidebar-link:hover { color: #fff; background: #ffffff0c; }
+    .channel-link[aria-current="page"] { color: #fff; background: #ffffff17; font-weight: 700; }
+    .channel-hash { color: #858585; font-size: 16px; }
+    .sidebar-links { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 12px; }
+    .sidebar-link { font-size: 11px; }
+    .announcement { display: flex; min-height: 36px; align-items: center; justify-content: center; border-bottom: 1px solid #ffffff18; color: #d5d5d5; background: #222; font-size: 11px; letter-spacing: .02em; text-align: center; }
+    .message-avatar-image { width: 100%; height: 100%; object-fit: cover; }
+    @media (max-width: 1120px) {
+      .layout { grid-template-columns: 200px minmax(0, 1fr); height: auto; min-height: 0; }
+      .browser-panel { grid-column: 2; min-height: 52vh; }
+      .chat-panel { grid-column: 2; grid-row: 1; min-height: 620px; }
+      .community-panel { grid-row: 1 / span 2; }
+    }
+    @media (max-width: 720px) {
+      .layout { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 11px; }
+      .community-panel { grid-row: auto; min-height: 0; }
+      .server-banner { min-height: 84px; }
+      .channel-list { display: flex; overflow-x: auto; margin: -9px 0 0; }
+      .channel-link { flex: 0 0 auto; }
+      .sidebar-links { display: flex; flex-wrap: wrap; }
+      .browser-panel, .chat-panel { grid-column: 1; grid-row: auto; }
+      .browser-panel { min-height: 45vh; }
       .chat-panel { min-height: 560px; }
     }
     @media (max-width: 520px) {
       .topbar { height: 64px; padding: 0 14px; }
-      .layout { padding: 10px; gap: 11px; }
       .identity { display: none; }
       .layout { height: auto; }
-      .browser-panel { min-height: 52vh; }
-      .chat-panel { min-height: 540px; }
       .browser-form { padding: 10px; }
+      .account-avatar { width: 32px; height: 32px; }
+      .announcement { padding: 0 12px; }
     }
   </style>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/">
-      <span class="brand-mark">t</span>
+      <img class="brand-mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
       <span><span class="brand-name">thinkbaby</span><span class="brand-caption" style="display:block">browse together</span></span>
     </a>
     <div class="account">
+      <a href="{{ url_for('profile') }}" aria-label="Your profile">
+        {% if user["avatar_filename"] == "thinkbaby.png" %}
+        <img class="account-avatar" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+        {% else %}
+        <span class="account-avatar" aria-hidden="true">{{ user["username"][:1]|upper }}</span>
+        {% endif %}
+      </a>
       <div class="identity">
         <strong>{{ user["username"] }}</strong>
         <span class="role-pill">{{ user["role"] }}</span>
@@ -119,7 +158,39 @@
     </div>
   </header>
 
+  <div class="announcement">A little space to think, share, and grow.</div>
+
   <main class="layout">
+    <aside class="panel community-panel" aria-label="Community channels">
+      <div class="server-banner">
+        <div class="server-banner-copy"><small>THINKBABY COMMUNITY</small><strong>Browse together</strong></div>
+      </div>
+      <div class="channel-heading"><span>TEXT CHANNELS</span><span>{{ channels|length }}</span></div>
+      <nav class="channel-list" aria-label="Text channels">
+        {% for item in channels %}
+        <a class="channel-link" href="{{ url_for('index', channel=item['slug']) }}" {% if item["id"] == channel["id"] %}aria-current="page"{% endif %}>
+          <span class="channel-hash" aria-hidden="true">#</span><span>{{ item["name"] }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+      <div class="sidebar-links">
+        <a class="sidebar-link" href="{{ url_for('profile') }}">◉ &nbsp; My profile</a>
+      </div>
+      {% if role_rank >= 4 %}
+      <details class="staff-panel">
+        <summary>Members &amp; roles</summary>
+        <div class="staff-content">
+          <div class="staff-actions">
+            <button type="button" id="create-invite">Create one-time invite</button>
+            <button type="button" id="refresh-staff">Refresh members</button>
+          </div>
+          <div id="invite-result" class="invite-code" aria-live="polite"></div>
+          <div id="staff-list"></div>
+          <div id="staff-error" class="error-line" role="alert"></div>
+        </div>
+      </details>
+      {% endif %}
+    </aside>
     <section class="panel browser-panel" aria-label="Browser proxy">
       <div class="panel-head">
         <div class="panel-title">
@@ -144,7 +215,7 @@
       <div class="panel-head">
         <div class="panel-title">
           <span class="panel-icon" aria-hidden="true">✦</span>
-          <span># thinkbaby <span class="panel-subtitle">The community lounge</span></span>
+          <span># {{ channel["name"] }} <span class="panel-subtitle">{{ channel["topic"] }}</span></span>
         </div>
         <span class="live">Live chat</span>
       </div>
@@ -155,20 +226,6 @@
           <span>Say hello and make yourself at home.<br>Be kind, keep it cozy.</span>
         </div>
       </div>
-      {% if role_rank >= 4 %}
-      <details class="staff-panel">
-        <summary>Staff tools · invitations &amp; roles</summary>
-        <div class="staff-content">
-          <div class="staff-actions">
-            <button type="button" id="create-invite">Create one-time invite</button>
-            <button type="button" id="refresh-staff">Refresh members</button>
-          </div>
-          <div id="invite-result" class="invite-code" aria-live="polite"></div>
-          <div id="staff-list"></div>
-          <div id="staff-error" class="error-line" role="alert"></div>
-        </div>
-      </details>
-      {% endif %}
       <div class="chat-compose">
         <form class="chat-form" id="chat-form">
           <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="Message #thinkbaby…" aria-label="Write a message" required>
@@ -182,7 +239,9 @@
 
   <script>
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
-    const roleRank = {{ role_rank }};
+    const actorRank = {{ role_rank }};
+    const roleRanks = {{ role_ranks|tojson }};
+    const channelSlug = {{ channel["slug"]|tojson }};
     const feed = document.getElementById("chat-feed");
     const chatError = document.getElementById("chat-error");
     let firstLoad = true;
@@ -201,14 +260,26 @@
       article.className = "message";
       const avatar = document.createElement("span");
       avatar.className = "avatar";
-      avatar.textContent = message.username.slice(0, 1).toUpperCase();
+      if (message.avatar_url) {
+        const image = document.createElement("img");
+        image.className = "message-avatar-image";
+        image.src = message.avatar_url;
+        image.alt = "";
+        avatar.append(image);
+      } else {
+        avatar.textContent = message.username.slice(0, 1).toUpperCase();
+      }
       const main = document.createElement("div");
       main.className = "message-main";
       const meta = document.createElement("div");
       meta.className = "message-meta";
       const name = document.createElement("span");
       name.className = "message-name";
-      name.textContent = message.username;
+      const profileLink = document.createElement("a");
+      profileLink.className = "message-user";
+      profileLink.href = message.profile_url;
+      profileLink.textContent = message.username;
+      name.append(profileLink);
       const role = document.createElement("span");
       role.className = "message-role";
       role.textContent = message.role;
@@ -240,7 +311,7 @@
 
     async function loadMessages() {
       try {
-        const response = await api("/api/messages");
+        const response = await api(`/api/messages?channel=${encodeURIComponent(channelSlug)}`);
         if (!response.ok) throw new Error("Chat could not be refreshed.");
         const data = await response.json();
         feed.replaceChildren();
@@ -269,7 +340,7 @@
         const response = await api("/api/messages", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content })
+          body: JSON.stringify({ content, channel: channelSlug })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Message could not be sent.");
@@ -312,7 +383,7 @@
           const select = document.createElement("select");
           select.setAttribute("aria-label", `Role for ${user.username}`);
           roleNames.filter((role) => role !== "Owner").forEach((role) => {
-            if (roleRank[role] < {{ role_rank }}) {
+            if (roleRanks[role] < actorRank) {
               const option = document.createElement("option");
               option.value = role;
               option.textContent = role;

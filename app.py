@@ -58,6 +58,16 @@ ROLE_RANK = {
 }
 ROLE_NAMES = tuple(ROLE_RANK)
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{3,24}$")
+EMAIL_PATTERN = re.compile(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
+)
+DEFAULT_CHANNELS = (
+    ("general", "General", "A cozy place to chat."),
+    ("introductions", "Introductions", "Say hello to the community."),
+    ("ideas", "Ideas", "Share ideas for Thinkbaby."),
+)
 CSS_URL_PATTERN = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE)
 CSS_IMPORT_PATTERN = re.compile(r"(@import\s+)(['\"])(.*?)\2", re.IGNORECASE)
 DUMMY_PASSWORD_HASH = generate_password_hash("not-a-real-password")
@@ -93,7 +103,10 @@ def init_db():
             password_hash TEXT NOT NULL,
             role TEXT NOT NULL CHECK (role IN
                 ('Owner', 'Admin', 'Moderator', 'Trial Mod', 'Member')),
-            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            bio TEXT NOT NULL DEFAULT '',
+            avatar_filename TEXT NOT NULL DEFAULT '',
+            email TEXT
         );
         CREATE TABLE IF NOT EXISTS invitations (
             id INTEGER PRIMARY KEY,
@@ -103,9 +116,16 @@ def init_db():
             used_by INTEGER REFERENCES users(id),
             used_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS channels (
+            id INTEGER PRIMARY KEY,
+            slug TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            topic TEXT NOT NULL DEFAULT ''
+        );
         CREATE TABLE IF NOT EXISTS messages (
             id INTEGER PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id),
+            channel_id INTEGER REFERENCES channels(id),
             content TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             deleted_at TEXT,
@@ -118,6 +138,50 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS messages_created_idx ON messages(id);
         """
+    )
+    user_columns = {
+        row["name"] for row in database.execute("PRAGMA table_info(users)")
+    }
+    if "bio" not in user_columns:
+        database.execute("ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''")
+    if "avatar_filename" not in user_columns:
+        database.execute(
+            "ALTER TABLE users ADD COLUMN avatar_filename TEXT NOT NULL DEFAULT ''"
+        )
+    if "email" not in user_columns:
+        database.execute("ALTER TABLE users ADD COLUMN email TEXT")
+
+    message_columns = {
+        row["name"] for row in database.execute("PRAGMA table_info(messages)")
+    }
+    if "channel_id" not in message_columns:
+        database.execute(
+            "ALTER TABLE messages ADD COLUMN channel_id INTEGER REFERENCES channels(id)"
+        )
+
+    for slug, name, topic in DEFAULT_CHANNELS:
+        database.execute(
+            "INSERT OR IGNORE INTO channels (slug, name, topic) VALUES (?, ?, ?)",
+            (slug, name, topic),
+        )
+    general_id = database.execute(
+        "SELECT id FROM channels WHERE slug = 'general'"
+    ).fetchone()["id"]
+    database.execute(
+        "UPDATE messages SET channel_id = ? WHERE channel_id IS NULL", (general_id,)
+    )
+    database.execute(
+        "UPDATE users SET avatar_filename = 'thinkbaby.png' "
+        "WHERE username = ? COLLATE NOCASE AND avatar_filename = ''",
+        ("Titus",),
+    )
+    database.execute(
+        "UPDATE users SET avatar_filename = 'thinkbaby.png' "
+        "WHERE avatar_filename = 'thinkbaby.gif'"
+    )
+    database.execute(
+        "CREATE INDEX IF NOT EXISTS messages_channel_created_idx "
+        "ON messages(channel_id, id)"
     )
     database.commit()
 
@@ -346,6 +410,12 @@ def message_dict(row, viewer_id, viewer_role):
         "id": row["id"],
         "username": row["username"],
         "role": row["role"],
+        "profile_url": url_for("member_profile", username=row["username"]),
+        "avatar_url": (
+            url_for("static", filename="thinkbaby.png")
+            if row["avatar_filename"] == "thinkbaby.png"
+            else None
+        ),
         "content": row["content"],
         "created_at": row["created_at"],
         "deleted": row["deleted_at"] is not None,
@@ -359,11 +429,63 @@ def message_dict(row, viewer_id, viewer_role):
 @app.get("/")
 @login_required
 def index():
+    channels = get_db().execute(
+        "SELECT id, slug, name, topic FROM channels ORDER BY id"
+    ).fetchall()
+    channel_slug = request.args.get("channel", "general")
+    channel = next(
+        (item for item in channels if item["slug"] == channel_slug),
+        None,
+    )
+    if channel is None:
+        abort(404)
     return render_template(
         "index.html",
         user=g.user,
         role_rank=ROLE_RANK[g.user["role"]],
+        role_ranks=ROLE_RANK,
         role_names=ROLE_NAMES,
+        channels=channels,
+        channel=channel,
+    )
+
+
+@app.route("/profile", methods=["GET", "POST"])
+@login_required
+def profile():
+    if request.method == "POST":
+        bio = request.form.get("bio", "").strip()
+        if len(bio) > 280:
+            flash("Your bio must be 280 characters or fewer.", "error")
+        else:
+            get_db().execute(
+                "UPDATE users SET bio = ? WHERE id = ?", (bio, g.user["id"])
+            )
+            get_db().commit()
+            flash("Your profile has been updated.", "success")
+            return redirect(url_for("profile"))
+    profile_user = get_db().execute(
+        "SELECT id, username, role, bio, avatar_filename, created_at "
+        "FROM users WHERE id = ?",
+        (g.user["id"],),
+    ).fetchone()
+    return render_template("profile.html", profile_user=profile_user, editable=True)
+
+
+@app.get("/members/<username>")
+@login_required
+def member_profile(username):
+    profile_user = get_db().execute(
+        "SELECT id, username, role, bio, avatar_filename, created_at "
+        "FROM users WHERE username = ? COLLATE NOCASE",
+        (username,),
+    ).fetchone()
+    if profile_user is None:
+        abort(404)
+    return render_template(
+        "profile.html",
+        profile_user=profile_user,
+        editable=profile_user["id"] == g.user["id"],
     )
 
 
@@ -423,6 +545,7 @@ def register():
         return redirect(url_for("index"))
     error = None
     invite_code = request.values.get("invite", "").strip()
+    email = request.values.get("email", "").strip().lower()
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
@@ -432,29 +555,37 @@ def register():
             error = "That username is reserved for owner setup."
         elif len(password) < 12:
             error = "Use a password with at least 12 characters."
-        elif not invite_code:
-            error = "An invitation code is required."
+        elif email and (
+            len(email) > 254 or not EMAIL_PATTERN.fullmatch(email)
+        ):
+            error = "Enter a valid email address or leave it blank."
         else:
             database = get_db()
             try:
                 database.execute("BEGIN IMMEDIATE")
-                invitation = database.execute(
-                    "SELECT id FROM invitations WHERE code_hash = ? AND used_by IS NULL",
-                    (hashlib.sha256(invite_code.encode("utf-8")).hexdigest(),),
-                ).fetchone()
-                if invitation is None:
+                invitation = None
+                if invite_code:
+                    invitation = database.execute(
+                        "SELECT id FROM invitations "
+                        "WHERE code_hash = ? AND used_by IS NULL",
+                        (hashlib.sha256(invite_code.encode("utf-8")).hexdigest(),),
+                    ).fetchone()
+                if invite_code and invitation is None:
                     database.rollback()
                     error = "That invitation is invalid or has already been used."
                 else:
                     cursor = database.execute(
-                        "INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'Member')",
-                        (username, generate_password_hash(password)),
+                        "INSERT INTO users (username, password_hash, role, email) "
+                        "VALUES (?, ?, 'Member', ?)",
+                        (username, generate_password_hash(password), email or None),
                     )
-                    database.execute(
-                        "UPDATE invitations SET used_by = ?, "
-                        "used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
-                        (cursor.lastrowid, invitation["id"]),
-                    )
+                    if invitation is not None:
+                        database.execute(
+                            "UPDATE invitations SET used_by = ?, "
+                            "used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                            "WHERE id = ?",
+                            (cursor.lastrowid, invitation["id"]),
+                        )
                     database.commit()
                     session.clear()
                     session["user_id"] = cursor.lastrowid
@@ -468,6 +599,7 @@ def register():
         mode="register",
         error=error,
         invite_code=invite_code,
+        email=email,
     )
 
 
@@ -511,13 +643,22 @@ def proxy():
 @app.get("/api/messages")
 @login_required
 def get_messages():
+    channel_slug = request.args.get("channel", "general")
+    channel = get_db().execute(
+        "SELECT id FROM channels WHERE slug = ?", (channel_slug,)
+    ).fetchone()
+    if channel is None:
+        return jsonify(error="Channel not found."), 404
     rows = get_db().execute(
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
+               users.avatar_filename,
                messages.content, messages.created_at, messages.deleted_at
         FROM messages JOIN users ON users.id = messages.user_id
+        WHERE messages.channel_id = ?
         ORDER BY messages.id DESC LIMIT 100
-        """
+        """,
+        (channel["id"],),
     ).fetchall()
     return jsonify(
         messages=[
@@ -534,21 +675,30 @@ def send_message():
     if not isinstance(data, dict):
         return jsonify(error="Message text is required."), 400
     content = data.get("content")
+    channel_slug = data.get("channel", "general")
     if not isinstance(content, str):
         return jsonify(error="Message text is required."), 400
+    if not isinstance(channel_slug, str):
+        return jsonify(error="Choose a valid channel."), 400
     content = content.strip()
     if not content or len(content) > MAX_MESSAGE_LENGTH:
         return jsonify(error="Messages must be 1–1000 characters."), 400
 
     database = get_db()
+    channel = database.execute(
+        "SELECT id FROM channels WHERE slug = ?", (channel_slug,)
+    ).fetchone()
+    if channel is None:
+        return jsonify(error="Channel not found."), 404
     cursor = database.execute(
-        "INSERT INTO messages (user_id, content) VALUES (?, ?)",
-        (g.user["id"], content),
+        "INSERT INTO messages (user_id, channel_id, content) VALUES (?, ?, ?)",
+        (g.user["id"], channel["id"], content),
     )
     database.commit()
     row = database.execute(
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
+               users.avatar_filename,
                messages.content, messages.created_at, messages.deleted_at
         FROM messages JOIN users ON users.id = messages.user_id
         WHERE messages.id = ?
@@ -674,6 +824,11 @@ def init_owners():
         database.executemany(
             "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
             accounts,
+        )
+        database.execute(
+            "UPDATE users SET avatar_filename = 'thinkbaby.png' "
+            "WHERE username = ? COLLATE NOCASE AND avatar_filename = ''",
+            ("Titus",),
         )
         database.commit()
     except sqlite3.IntegrityError as exc:

@@ -1,0 +1,219 @@
+import hashlib
+import os
+import sqlite3
+import tempfile
+import unittest
+
+import app as thinkbaby
+from werkzeug.security import generate_password_hash
+
+
+class CommunityFeaturesTest(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = os.path.join(self.temp_dir.name, "thinkbaby.sqlite3")
+        thinkbaby.app.config.update(
+            DATABASE=self.database_path,
+            SECRET_KEY="test-secret",
+            TESTING=True,
+        )
+        with thinkbaby.app.app_context():
+            thinkbaby.init_db()
+            database = thinkbaby.get_db()
+            self.owner_id = database.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                ("Titus", generate_password_hash("test-password"), "Owner"),
+            ).lastrowid
+            self.member_id = database.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                ("MemberOne", generate_password_hash("test-password"), "Member"),
+            ).lastrowid
+            database.commit()
+
+        self.client = thinkbaby.app.test_client()
+        with self.client.session_transaction() as session:
+            session["user_id"] = self.owner_id
+            session["_csrf_token"] = "test-csrf-token"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def create_anonymous_client(self):
+        client = thinkbaby.app.test_client()
+        with client.session_transaction() as session:
+            session["_csrf_token"] = "register-csrf-token"
+        return client
+
+    def test_messages_are_separated_by_channel(self):
+        response = self.client.post(
+            "/api/messages",
+            json={"content": "An idea", "channel": "ideas"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["message"]["profile_url"], "/members/Titus")
+        ideas = self.client.get("/api/messages?channel=ideas").get_json()["messages"]
+        general = self.client.get("/api/messages?channel=general").get_json()["messages"]
+        self.assertEqual([message["content"] for message in ideas], ["An idea"])
+        self.assertEqual(general, [])
+
+    def test_owner_can_update_member_role(self):
+        response = self.client.post(
+            "/api/roles",
+            json={"username": "MemberOne", "role": "Moderator"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["role"], "Moderator")
+
+    def test_profile_bio_can_be_saved(self):
+        response = self.client.post(
+            "/profile",
+            data={"bio": "Hello there", "csrf_token": "test-csrf-token"},
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Hello there", response.data)
+
+    def test_public_registration_accepts_no_email(self):
+        client = self.create_anonymous_client()
+        response = client.post(
+            "/register",
+            data={
+                "username": "OpenSignup",
+                "password": "long-enough-password",
+                "email": "",
+                "csrf_token": "register-csrf-token",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT email FROM users WHERE username = ?", ("OpenSignup",)
+            ).fetchone()
+        self.assertIsNone(row["email"])
+
+    def test_optional_email_is_stored_privately(self):
+        client = self.create_anonymous_client()
+        response = client.post(
+            "/register",
+            data={
+                "username": "EmailSignup",
+                "password": "long-enough-password",
+                "email": "Person@Example.com",
+                "csrf_token": "register-csrf-token",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT email FROM users WHERE username = ?", ("EmailSignup",)
+            ).fetchone()
+        self.assertEqual(row["email"], "person@example.com")
+        self.assertNotIn(b"person@example.com", client.get("/profile").data)
+
+    def test_invalid_optional_email_is_rejected(self):
+        client = self.create_anonymous_client()
+        response = client.post(
+            "/register",
+            data={
+                "username": "BadEmail",
+                "password": "long-enough-password",
+                "email": "not-an-email",
+                "csrf_token": "register-csrf-token",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Enter a valid email address", response.data)
+
+    def test_invitation_code_remains_optional_and_one_time(self):
+        code = "one-time-code"
+        with thinkbaby.app.app_context():
+            thinkbaby.get_db().execute(
+                "INSERT INTO invitations (code_hash, created_by) VALUES (?, ?)",
+                (
+                    hashlib.sha256(code.encode("utf-8")).hexdigest(),
+                    self.owner_id,
+                ),
+            )
+            thinkbaby.get_db().commit()
+        client = self.create_anonymous_client()
+        response = client.post(
+            "/register",
+            data={
+                "invite": code,
+                "username": "InvitedSignup",
+                "password": "long-enough-password",
+                "csrf_token": "register-csrf-token",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        with thinkbaby.app.app_context():
+            invitation = thinkbaby.get_db().execute(
+                "SELECT used_by FROM invitations WHERE code_hash = ?",
+                (hashlib.sha256(code.encode("utf-8")).hexdigest(),),
+            ).fetchone()
+        self.assertIsNotNone(invitation["used_by"])
+
+    def test_channel_page_uses_image_branding_and_role_tools(self):
+        response = self.client.get("/?channel=introductions")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Members &amp; roles", response.data)
+        self.assertIn(b"THINKBABY COMMUNITY", response.data)
+        image = self.client.get("/static/thinkbaby.png")
+        try:
+            self.assertEqual(image.status_code, 200)
+            self.assertEqual(image.mimetype, "image/png")
+            self.assertTrue(image.data.startswith(b"\x89PNG\r\n\x1a\n"))
+        finally:
+            image.close()
+
+    def test_existing_messages_migrate_to_general(self):
+        legacy_path = os.path.join(self.temp_dir.name, "legacy.sqlite3")
+        database = sqlite3.connect(legacy_path)
+        with database:
+            database.executescript(
+                """
+                CREATE TABLE users (
+                    id INTEGER PRIMARY KEY,
+                    username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT ''
+                );
+                CREATE TABLE messages (
+                    id INTEGER PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT '',
+                    deleted_at TEXT,
+                    deleted_by INTEGER
+                );
+                INSERT INTO users (id, username, password_hash, role)
+                    VALUES (1, 'Legacy', 'hash', 'Member');
+                INSERT INTO messages (id, user_id, content)
+                    VALUES (1, 1, 'Kept message');
+                """
+            )
+        database.close()
+
+        thinkbaby.app.config["DATABASE"] = legacy_path
+        with thinkbaby.app.app_context():
+            thinkbaby.init_db()
+            row = thinkbaby.get_db().execute(
+                """
+                SELECT messages.content, channels.slug
+                FROM messages JOIN channels ON channels.id = messages.channel_id
+                WHERE messages.id = 1
+                """
+            ).fetchone()
+            user_columns = {
+                column["name"]
+                for column in thinkbaby.get_db().execute("PRAGMA table_info(users)")
+            }
+        self.assertEqual((row["content"], row["slug"]), ("Kept message", "general"))
+        self.assertIn("email", user_columns)
+
+
+if __name__ == "__main__":
+    unittest.main()

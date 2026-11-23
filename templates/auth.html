@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='thinkbaby.png') }}">
   <title>{% if mode == "login" %}Sign in{% else %}Join{% endif %} · thinkbaby</title>
   <style>
-    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #eef2ff; background: #0b1020; }
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f0f0ee; background: #101010; }
     * { box-sizing: border-box; }
-    body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 20px; background: radial-gradient(ellipse at 50% 0%, #302755 0, transparent 32rem), #0b1020; }
-    main { width: min(420px, 100%); padding: 34px; border: 1px solid #283550; border-radius: 19px; background: linear-gradient(155deg, #151e33, #101729); box-shadow: 0 22px 70px #0005; }
-    .mark { display: grid; width: 48px; height: 48px; place-items: center; margin-bottom: 20px; border-radius: 15px; color: #17142a; background: linear-gradient(140deg, #c4b5fd, #5eead4); font-size: 23px; font-weight: 900; }
+    body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 20px; background: radial-gradient(ellipse at 50% 0%, #303030 0, transparent 32rem), #101010; }
+    main { width: min(420px, 100%); padding: 34px; border: 1px solid #3c3c3c; border-radius: 19px; background: linear-gradient(155deg, #202020, #151515); box-shadow: 0 22px 70px #0008; }
+    .mark { display: block; width: 54px; height: 54px; margin-bottom: 20px; border: 1px solid #777; border-radius: 15px; object-fit: cover; }
     h1 { margin: 0; font-size: 25px; letter-spacing: -.04em; }
     p { margin: 9px 0 22px; color: #9aa8c2; font-size: 13px; line-height: 1.6; }
     label { display: block; margin: 15px 0 7px; color: #c8d1e2; font-size: 12px; font-weight: 650; }
-    input { width: 100%; border: 1px solid #34415d; border-radius: 10px; outline: none; padding: 12px; color: #f1f5ff; background: #0c1323; font: inherit; }
-    input:focus { border-color: #a78bfa; box-shadow: 0 0 0 3px #a78bfa20; }
-    button { width: 100%; margin-top: 21px; border: 0; border-radius: 10px; padding: 12px; color: #17142a; background: linear-gradient(135deg, #c4b5fd, #5eead4); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+    input { width: 100%; border: 1px solid #494949; border-radius: 10px; outline: none; padding: 12px; color: #f1f1f1; background: #111; font: inherit; }
+    input:focus { border-color: #c5c5c5; box-shadow: 0 0 0 3px #ffffff20; }
+    button { width: 100%; margin-top: 21px; border: 0; border-radius: 10px; padding: 12px; color: #111; background: linear-gradient(135deg, #eee, #aaa); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
     .error { margin: 15px 0 0; border: 1px solid #7f343f; border-radius: 9px; padding: 10px; color: #fecaca; background: #7f1d1d25; font-size: 12px; }
     .switch { margin-top: 19px; color: #9aa8c2; text-align: center; font-size: 12px; }
     a { color: #c4b5fd; }
@@ -25,7 +26,7 @@
 </head>
 <body>
   <main>
-    <div class="mark" aria-hidden="true">t</div>
+    <img class="mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
     {% if mode == "login" %}
       <h1>Welcome back</h1>
       <p>Sign in to your thinkbaby space.</p>
@@ -37,22 +38,25 @@
         <input id="password" type="password" name="password" autocomplete="current-password" required>
         <button type="submit">Sign in</button>
       </form>
-      <div class="switch">Have an invitation? <a href="{{ url_for('register') }}">Join thinkbaby</a></div>
-      <div class="note">Invitations are one-time use. Ask a Thinkbaby staff member for an invite link.</div>
+      <div class="switch">New to thinkbaby? <a href="{{ url_for('register') }}">Create an account</a></div>
+      <div class="note">Email is optional, kept private, and not used for email messages.</div>
     {% else %}
       <h1>Join thinkbaby</h1>
-      <p>Create your account with a one-time invitation.</p>
+      <p>Sign up with a username and password. Email is optional.</p>
       <form method="post" action="{{ url_for('register') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label for="invite">Invitation code</label>
-        <input id="invite" name="invite" value="{{ invite_code or '' }}" autocomplete="off" required>
+        <label for="invite">Invitation code (optional)</label>
+        <input id="invite" name="invite" value="{{ invite_code or '' }}" autocomplete="off">
         <label for="username">Username</label>
         <input id="username" name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" required autofocus>
         <label for="password">Password (12 characters minimum)</label>
         <input id="password" type="password" name="password" autocomplete="new-password" minlength="12" required>
+        <label for="email">Email (optional)</label>
+        <input id="email" type="email" name="email" value="{{ email or '' }}" autocomplete="email" maxlength="254">
         <button type="submit">Create account</button>
       </form>
       {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+      <div class="note">Your email is private and will not be shown on your profile. We do not send email messages.</div>
       <div class="switch">Already have an account? <a href="{{ url_for('login') }}">Sign in</a></div>
     {% endif %}
     {% if mode == "login" and error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
