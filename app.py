@@ -1001,7 +1001,8 @@ def get_presence():
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat(timespec="seconds")
     rows = get_db().execute(
         """
-        SELECT id, username, role, custom_tag, custom_tag_color, last_seen_at
+        SELECT id, username, role, avatar_filename, custom_tag,
+               custom_tag_color, last_seen_at
         FROM users
         WHERE banned_at IS NULL
         ORDER BY

@@ -37,7 +37,7 @@
     .role-pill { display: inline-flex; align-items: center; border: 1px solid #ffffff38; border-radius: 999px; padding: 3px 8px; color: #e4e4e4 !important; background: #ffffff10; font-size: 10px !important; }
     .logout { border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; color: #dbe3f4; background: #ffffff08; }
     .logout:hover { border-color: #667394; background: #ffffff12; }
-    .layout { display: grid; grid-template-columns: 220px minmax(0, 1.2fr) minmax(340px, .9fr); gap: 14px; max-width: 1700px; height: calc(100vh - 108px); margin: 0 auto; padding: 16px; }
+    .layout { display: grid; grid-template-columns: 220px minmax(0, 1.2fr) minmax(340px, .9fr) 260px; gap: 14px; max-width: 1900px; height: calc(100vh - 108px); margin: 0 auto; padding: 16px; }
     .panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(155deg, #202020, #151515 68%); box-shadow: 0 20px 60px #00000045; }
     .panel-head { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 17px; border-bottom: 1px solid var(--line); }
     .panel-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
@@ -65,6 +65,28 @@
     .avatar { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; overflow: hidden; border-radius: 10px; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
     .avatar img, .account-avatar { width: 100%; height: 100%; object-fit: cover; }
     .account-avatar { display: block; width: 38px; height: 38px; border: 1px solid #777; border-radius: 50%; }
+    .tools-button { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #ffffff25; border-radius: 10px; color: #ddd; background: #ffffff0a; font-size: 17px; }
+    .tools-button:hover { border-color: #888; background: #ffffff12; }
+    .people-panel { min-width: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 17px; padding: 12px 8px; background: linear-gradient(155deg, #1c1c1c, #151515 68%); }
+    .people-heading { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 10px; color: #777; font-size: 9px; font-weight: 850; letter-spacing: .12em; }
+    .presence-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 9px; align-items: center; gap: 8px; border-radius: 10px; padding: 7px 8px; text-decoration: none; }
+    .presence-row:hover { background: #ffffff0b; }
+    .presence-avatar { position: relative; display: grid; width: 38px; height: 38px; place-items: center; overflow: hidden; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
+    .presence-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .presence-copy { min-width: 0; line-height: 1.25; }
+    .presence-name { display: block; overflow: hidden; color: #cfcfcf; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .presence-status { display: block; margin-top: 3px; overflow: hidden; color: #777; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .presence-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; }
+    .presence-row.online .presence-dot { background: #68c4a0; box-shadow: 0 0 8px #68c4a080; }
+    .presence-row.offline { opacity: .58; }
+    .presence-tag { display: inline-block; max-width: 110px; margin-left: 5px; overflow: hidden; border: 1px solid; border-radius: 999px; padding: 1px 5px; font-size: 8px; text-overflow: ellipsis; vertical-align: 1px; white-space: nowrap; }
+    .tools-modal { position: fixed; z-index: 30; right: 22px; top: 82px; width: min(390px, calc(100vw - 28px)); max-height: calc(100vh - 104px); overflow-y: auto; border: 1px solid #555; border-radius: 16px; padding: 14px; background: #181818f7; box-shadow: 0 24px 80px #000b; backdrop-filter: blur(12px); }
+    .tools-modal[hidden] { display: none; }
+    .tools-modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+    .tools-modal-head strong { font-size:14px; }
+    .tools-close { border:0; color:#aaa; background:transparent; font-size:18px; }
+    .tool-section { display:grid; gap:8px; margin-top:9px; border:1px solid #3d3d3d; border-radius:11px; padding:10px; }
+    .tool-section:first-of-type { margin-top:0; }
     .message-main { min-width: 0; flex: 1; }
     .message-meta { display: flex; align-items: center; gap: 7px; margin: 1px 0 4px; }
     .message-name { color: #e3e9f5; font-size: 11px; font-weight: 700; }
@@ -107,10 +129,11 @@
     .announcement { display: flex; min-height: 36px; align-items: center; justify-content: center; border-bottom: 1px solid #ffffff18; color: #d5d5d5; background: #222; font-size: 11px; letter-spacing: .02em; text-align: center; }
     .message-avatar-image { width: 100%; height: 100%; object-fit: cover; }
     @media (max-width: 1120px) {
-      .layout { grid-template-columns: 200px minmax(0, 1fr); height: auto; min-height: 0; }
+      .layout { grid-template-columns: 200px minmax(0, 1fr) 220px; height: auto; min-height: 0; }
       .browser-panel { grid-column: 2; min-height: 52vh; }
       .chat-panel { grid-column: 2; grid-row: 1; min-height: 620px; }
       .community-panel { grid-row: 1 / span 2; }
+      .people-panel { grid-column: 3; grid-row: 1 / span 2; }
     }
     @media (max-width: 720px) {
       .layout { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 11px; }
@@ -122,6 +145,7 @@
       .browser-panel, .chat-panel { grid-column: 1; grid-row: auto; }
       .browser-panel { min-height: 45vh; }
       .chat-panel { min-height: 560px; }
+      .people-panel { grid-column: 1; grid-row: auto; max-height: 420px; }
     }
     @media (max-width: 520px) {
       .topbar { height: 64px; padding: 0 14px; }
@@ -154,6 +178,7 @@
         <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
         {% if user["custom_tag"] %}<span class="role-pill" style="border-color: {{ user['custom_tag_color'] }}; color: {{ user['custom_tag_color'] }}">{{ user["custom_tag"] }}</span>{% endif %}
       </div>
+      <button class="tools-button" id="open-tools" type="button" aria-label="Open community tools" title="Community tools">🛡️</button>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="logout" type="submit">Sign out</button>
@@ -162,6 +187,35 @@
   </header>
 
   <div class="announcement">A little space to think, share, and grow.</div>
+  <aside class="tools-modal" id="tools-modal" role="dialog" aria-label="Community tools" hidden>
+    <div class="tools-modal-head">
+      <strong>{% if role_rank >= 5 %}👑 Owner tools{% elif role_rank >= 4 %}⭐ Admin tools{% elif role_rank >= 3 %}🛡️🛡️ Moderator tools{% elif role_rank >= 2 %}🕒 Trial Mod tools{% else %}Community tools{% endif %}</strong>
+      <button class="tools-close" id="close-tools" type="button" aria-label="Close">×</button>
+    </div>
+    {% if role_rank >= 2 %}
+    <div class="tool-section">
+      <strong>Staff commands</strong>
+      <span class="panel-subtitle">Use commands in chat or copy one below.</span>
+      <input class="staff-input" id="modal-command" placeholder="/help">
+      <button type="button" id="run-modal-command">Run command</button>
+    </div>
+    {% endif %}
+    <div class="tool-section">
+      <strong>🚩 Report</strong>
+      <input class="staff-input" id="modal-report-target" placeholder="Username or leave blank">
+      <textarea class="staff-input" id="modal-report-reason" maxlength="500" placeholder="Describe the issue" style="min-height:70px"></textarea>
+      <button type="button" id="modal-submit-report">Submit report</button>
+    </div>
+    {% if role_rank >= 5 %}
+    <div class="tool-section">
+      <strong>👑 Owner-only audit</strong>
+      <button type="button" id="open-owner-actions">View moderator actions</button>
+      <div id="modal-owner-actions"></div>
+      <button type="button" id="open-owner-reports">View reports</button>
+      <div id="modal-owner-reports"></div>
+    </div>
+    {% endif %}
+  </aside>
 
   <main class="layout">
     <aside class="panel community-panel" aria-label="Community channels">
@@ -201,18 +255,6 @@
         </div>
       </details>
       {% endif %}
-      <details class="staff-panel" id="online-panel">
-        <summary>🟢 Online &amp; offline</summary>
-        <div class="staff-content" id="presence-list"></div>
-      </details>
-      <details class="staff-panel">
-        <summary>🚩 Report a member</summary>
-        <div class="staff-content">
-          <input class="staff-input" id="report-target" placeholder="Username or leave blank">
-          <textarea class="staff-input" id="report-reason" maxlength="500" placeholder="What happened?" style="min-height:70px"></textarea>
-          <button type="button" id="submit-report">Submit report</button>
-        </div>
-      </details>
       {% if role_rank >= 5 %}
       <details class="staff-panel">
         <summary>👑 Owner-only moderator log</summary>
@@ -277,6 +319,12 @@
         <div class="error-line" id="chat-error" role="alert"></div>
       </div>
     </section>
+    <aside class="people-panel" aria-label="Online and offline members">
+      <div class="people-heading"><span>ONLINE</span><span id="online-count">0</span></div>
+      <div id="online-list"></div>
+      <div class="people-heading" style="margin-top:12px"><span>OFFLINE</span><span id="offline-count">0</span></div>
+      <div id="offline-list"></div>
+    </aside>
   </main>
 
   <script>
@@ -570,38 +618,33 @@
       } catch {}
     }
 
-    async function refreshPresence() {
-      const list = document.getElementById("presence-list");
-      if (!list) return;
-      const response = await api("/api/presence");
-      if (!response.ok) return;
-      const data = await response.json();
-      list.replaceChildren();
-      data.users.forEach((member) => {
-        const row = document.createElement("div");
-        row.className = "staff-row";
-        const label = document.createElement("span");
-        const dot = member.online ? "🟢" : "⚪";
-        label.textContent = `${dot} ${member.username} · ${member.role}`;
-        if (member.custom_tag) {
-          const tag = document.createElement("span");
-          tag.style.marginLeft = "6px";
-          tag.style.padding = "2px 5px";
-          tag.style.border = `1px solid ${member.custom_tag_color}`;
-          tag.style.borderRadius = "999px";
-          tag.style.color = member.custom_tag_color;
-          tag.style.fontSize = "9px";
-          tag.textContent = member.custom_tag;
-          label.append(tag);
-        }
-        row.append(label);
-        list.append(row);
-      });
-    }
+    const toolsModal = document.getElementById("tools-modal");
+    document.getElementById("open-tools").addEventListener("click", () => {
+      toolsModal.hidden = false;
+    });
+    document.getElementById("close-tools").addEventListener("click", () => {
+      toolsModal.hidden = true;
+    });
 
-    document.getElementById("submit-report").addEventListener("click", async () => {
-      const reason = document.getElementById("report-reason").value.trim();
-      const username = document.getElementById("report-target").value.trim();
+    const runModalCommand = document.getElementById("run-modal-command");
+    if (runModalCommand) runModalCommand.addEventListener("click", async () => {
+      const command = document.getElementById("modal-command").value.trim();
+      if (!command) return;
+      const response = await api("/api/commands", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command })
+      });
+      const data = await response.json();
+      chatError.textContent = response.ok
+        ? (data.result || (data.commands ? data.commands.join(" ") : "Command completed."))
+        : (data.error || "Command could not be run.");
+      await loadMessages();
+    });
+
+    document.getElementById("modal-submit-report").addEventListener("click", async () => {
+      const reason = document.getElementById("modal-report-reason").value.trim();
+      const username = document.getElementById("modal-report-target").value.trim();
       if (!reason) {
         chatError.textContent = "A report reason is required.";
         return;
@@ -611,7 +654,9 @@
         const presenceResponse = await api("/api/presence");
         if (presenceResponse.ok) {
           const presence = await presenceResponse.json();
-          const target = presence.users.find((item) => item.username.toLowerCase() === username.toLowerCase());
+          const target = presence.users.find((item) =>
+            item.username.toLowerCase() === username.toLowerCase()
+          );
           targetId = target ? target.id : null;
         }
       }
@@ -623,23 +668,84 @@
       const data = await response.json();
       chatError.textContent = response.ok ? "Report submitted." : (data.error || "Report failed.");
       if (response.ok) {
-        document.getElementById("report-reason").value = "";
-        document.getElementById("report-target").value = "";
+        document.getElementById("modal-report-reason").value = "";
+        document.getElementById("modal-report-target").value = "";
       }
     });
+
+    async function refreshPresence() {
+      const response = await api("/api/presence");
+      if (!response.ok) return;
+      const data = await response.json();
+      const onlineList = document.getElementById("online-list");
+      const offlineList = document.getElementById("offline-list");
+      onlineList.replaceChildren();
+      offlineList.replaceChildren();
+      let onlineCount = 0;
+      let offlineCount = 0;
+      data.users.forEach((member) => {
+        const row = document.createElement("a");
+        row.className = `presence-row ${member.online ? "online" : "offline"}`;
+        row.href = `/members/${encodeURIComponent(member.username)}`;
+        const avatar = document.createElement("span");
+        avatar.className = "presence-avatar";
+        if (member.avatar_filename) {
+          const image = document.createElement("img");
+          image.src = member.avatar_filename === "thinkbaby.png"
+            ? "{{ url_for('static', filename='thinkbaby.png') }}"
+            : `/uploads/${encodeURIComponent(member.avatar_filename)}`;
+          image.alt = "";
+          avatar.append(image);
+        } else {
+          avatar.textContent = member.username.slice(0, 1).toUpperCase();
+        }
+        const copy = document.createElement("span");
+        copy.className = "presence-copy";
+        const name = document.createElement("span");
+        name.className = "presence-name";
+        name.textContent = member.username;
+        if (member.custom_tag) {
+          const tag = document.createElement("span");
+          tag.className = "presence-tag";
+          tag.style.borderColor = member.custom_tag_color;
+          tag.style.color = member.custom_tag_color;
+          tag.textContent = member.custom_tag;
+          name.append(tag);
+        }
+        const status = document.createElement("span");
+        status.className = "presence-status";
+        status.textContent = member.role;
+        copy.append(name, status);
+        const dot = document.createElement("span");
+        dot.className = "presence-dot";
+        row.append(avatar, copy, dot);
+        if (member.online) {
+          onlineList.append(row);
+          onlineCount++;
+        } else {
+          offlineList.append(row);
+          offlineCount++;
+        }
+      });
+      document.getElementById("online-count").textContent = onlineCount;
+      document.getElementById("offline-count").textContent = offlineCount;
+    }
 
     {% if role_rank >= 5 %}
     async function refreshOwnerActions() {
       const response = await api("/api/owner/actions");
       if (!response.ok) return;
       const data = await response.json();
-      const list = document.getElementById("owner-actions");
-      list.replaceChildren();
-      data.actions.forEach((action) => {
-        const row = document.createElement("div");
-        row.className = "staff-row";
-        row.textContent = `${action.staff_name} → ${action.target_name}: ${action.action} — ${action.details}`;
-        list.append(row);
+      ["owner-actions", "modal-owner-actions"].forEach((listId) => {
+        const list = document.getElementById(listId);
+        if (!list) return;
+        list.replaceChildren();
+        data.actions.forEach((action) => {
+          const row = document.createElement("div");
+          row.className = "staff-row";
+          row.textContent = `${action.staff_name} → ${action.target_name}: ${action.action} — ${action.details}`;
+          list.append(row);
+        });
       });
     }
 
@@ -647,23 +753,26 @@
       const response = await api("/api/owner/reports");
       if (!response.ok) return;
       const data = await response.json();
-      const list = document.getElementById("owner-reports");
-      list.replaceChildren();
-      data.reports.forEach((report) => {
-        const row = document.createElement("div");
-        row.className = "staff-row";
-        row.textContent = `${report.reporter_name} reported ${report.target_name || "a message"}: ${report.reason} (${report.status})`;
-        if (report.status !== "resolved") {
-          const resolve = document.createElement("button");
-          resolve.type = "button";
-          resolve.textContent = "Resolve";
-          resolve.addEventListener("click", async () => {
-            await api(`/api/owner/reports/${report.id}/resolve`, { method: "POST" });
-            refreshOwnerReports();
-          });
-          row.append(resolve);
-        }
-        list.append(row);
+      ["owner-reports", "modal-owner-reports"].forEach((listId) => {
+        const list = document.getElementById(listId);
+        if (!list) return;
+        list.replaceChildren();
+        data.reports.forEach((report) => {
+          const row = document.createElement("div");
+          row.className = "staff-row";
+          row.textContent = `${report.reporter_name} reported ${report.target_name || "a message"}: ${report.reason} (${report.status})`;
+          if (report.status !== "resolved") {
+            const resolve = document.createElement("button");
+            resolve.type = "button";
+            resolve.textContent = "Resolve";
+            resolve.addEventListener("click", async () => {
+              await api(`/api/owner/reports/${report.id}/resolve`, { method: "POST" });
+              refreshOwnerReports();
+            });
+            row.append(resolve);
+          }
+          list.append(row);
+        });
       });
     }
 
@@ -687,11 +796,10 @@
         response.ok ? `Created :${data.name}:` : (data.error || "Emoji could not be created.");
       if (response.ok) loadEmojis();
     });
+    document.getElementById("open-owner-actions").addEventListener("click", refreshOwnerActions);
+    document.getElementById("open-owner-reports").addEventListener("click", refreshOwnerReports);
     {% endif %}
 
-    document.getElementById("online-panel").addEventListener("toggle", (event) => {
-      if (event.target.open) refreshPresence();
-    });
     {% if role_rank >= 5 %}
     const ownerActionDetails = document.querySelectorAll(".staff-panel");
     ownerActionDetails.forEach((panel) => {
