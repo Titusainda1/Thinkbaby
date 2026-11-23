@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Thinkbaby — Browse &amp; Chat</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #eef2ff;
+      background: #0b1020;
+      font-synthesis: none;
+      --panel: #121a2d;
+      --panel-raised: #18233b;
+      --line: #283550;
+      --muted: #9aa8c2;
+      --accent: #a78bfa;
+      --accent-strong: #8b5cf6;
+      --mint: #5eead4;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 12% 0%, #27204b 0, transparent 34rem), #0b1020; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; border-bottom: 1px solid #ffffff12; background: #0b1020d9; }
+    .brand { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: linear-gradient(140deg, #a78bfa, #5eead4); color: #15132b; font-size: 19px; font-weight: 900; box-shadow: 0 6px 22px #8b5cf633; }
+    .brand-name { font-size: 19px; font-weight: 750; letter-spacing: -.04em; }
+    .brand-caption { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .account { display: flex; align-items: center; gap: 13px; }
+    .identity { text-align: right; line-height: 1.25; }
+    .identity strong { display: block; font-size: 13px; }
+    .identity span { color: var(--muted); font-size: 11px; }
+    .role-pill { display: inline-flex; align-items: center; border: 1px solid #a78bfa45; border-radius: 999px; padding: 3px 8px; color: #d7c7ff !important; background: #a78bfa16; font-size: 10px !important; }
+    .logout { border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; color: #dbe3f4; background: #ffffff08; }
+    .logout:hover { border-color: #667394; background: #ffffff12; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, .85fr); gap: 18px; max-width: 1600px; height: calc(100vh - 72px); min-height: 600px; margin: 0 auto; padding: 18px; }
+    .panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(155deg, #151e33, #101729 68%); box-shadow: 0 20px 60px #00000025; }
+    .panel-head { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 17px; border-bottom: 1px solid var(--line); }
+    .panel-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+    .panel-subtitle { margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .panel-icon { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #a78bfa30; border-radius: 10px; color: #c4b5fd; background: #a78bfa12; }
+    .live { display: inline-flex; align-items: center; gap: 6px; color: #8ce9d7; font-size: 11px; }
+    .live::before { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px #5eead499; content: ""; }
+    .browser-form { display: flex; gap: 9px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+    .url-input, .chat-input, .staff-input { min-width: 0; border: 1px solid #34415d; border-radius: 10px; outline: none; color: #f1f5ff; background: #0c1323; }
+    .url-input { flex: 1; padding: 10px 13px; font-size: 12px; }
+    .url-input:focus, .chat-input:focus, .staff-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #a78bfa20; }
+    .primary { border: 0; border-radius: 10px; padding: 10px 15px; color: #17142a; background: linear-gradient(135deg, #c4b5fd, #5eead4); font-size: 12px; font-weight: 750; }
+    .primary:hover { filter: brightness(1.07); }
+    .browser-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+    .frame-empty { display: grid; flex: 1; place-content: center; justify-items: center; gap: 9px; color: #7d89a4; background: linear-gradient(150deg, #10182a, #0d1424); text-align: center; }
+    .frame-empty b { color: #cbd5e1; font-size: 14px; }
+    .frame-empty span { font-size: 12px; }
+    .chat-panel { position: relative; }
+    .chat-feed { display: flex; flex: 1; flex-direction: column; gap: 13px; overflow-y: auto; padding: 17px 15px; scroll-behavior: smooth; }
+    .welcome { margin: auto 0; padding: 22px 12px; color: var(--muted); text-align: center; }
+    .welcome-mark { display: grid; width: 48px; height: 48px; place-items: center; margin: 0 auto 13px; border: 1px solid #a78bfa35; border-radius: 16px; color: #c4b5fd; background: #a78bfa14; font-size: 22px; }
+    .welcome strong { display: block; margin-bottom: 5px; color: #e4e9f4; font-size: 14px; }
+    .welcome span { font-size: 12px; line-height: 1.6; }
+    .message { display: flex; align-items: flex-start; gap: 9px; }
+    .avatar { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border-radius: 10px; color: #e4ddff; background: linear-gradient(145deg, #7255bd, #433874); font-size: 12px; font-weight: 800; }
+    .message-main { min-width: 0; flex: 1; }
+    .message-meta { display: flex; align-items: center; gap: 7px; margin: 1px 0 4px; }
+    .message-name { color: #e3e9f5; font-size: 11px; font-weight: 700; }
+    .message-time { color: #75829c; font-size: 10px; }
+    .message-role { border-radius: 5px; padding: 2px 5px; color: #cabaff; background: #a78bfa18; font-size: 9px; }
+    .message-text { color: #c5cee0; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .message-text.removed { color: #7f8aa2; font-style: italic; }
+    .delete-message { float: right; border: 0; padding: 0 4px; color: #8995ac; background: transparent; font-size: 10px; }
+    .delete-message:hover { color: #fca5a5; }
+    .chat-compose { padding: 12px; border-top: 1px solid var(--line); background: #11192b; }
+    .chat-form { display: flex; gap: 8px; }
+    .chat-input { flex: 1; padding: 11px 12px; font-size: 12px; }
+    .send-button { width: 42px; border: 0; border-radius: 10px; color: #17142a; background: linear-gradient(135deg, #c4b5fd, #5eead4); font-weight: 900; }
+    .chat-hint { display: flex; justify-content: space-between; margin: 8px 2px 0; color: #75829c; font-size: 10px; }
+    .error-line { min-height: 16px; margin: 4px 2px 0; color: #fca5a5; font-size: 11px; }
+    .staff-panel { margin: 0 12px 12px; border: 1px solid #384360; border-radius: 11px; background: #151e32; }
+    .staff-panel summary { padding: 10px 12px; color: #d6dcf0; cursor: pointer; font-size: 11px; font-weight: 700; }
+    .staff-content { display: grid; gap: 9px; padding: 0 11px 12px; }
+    .staff-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #c7d0e2; font-size: 11px; }
+    .staff-row select { max-width: 130px; border: 1px solid #34415d; border-radius: 7px; padding: 6px; color: #e5e7eb; background: #0c1323; font-size: 10px; }
+    .staff-actions { display: flex; gap: 7px; }
+    .staff-actions button { border: 1px solid #42506d; border-radius: 7px; padding: 6px 8px; color: #e5e7eb; background: #ffffff0a; font-size: 10px; }
+    .invite-code { color: var(--mint); overflow-wrap: anywhere; font-size: 11px; }
+    @media (max-width: 850px) {
+      .layout { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+      .browser-panel { min-height: 58vh; }
+      .chat-panel { min-height: 560px; }
+    }
+    @media (max-width: 520px) {
+      .topbar { height: 64px; padding: 0 14px; }
+      .layout { padding: 10px; gap: 11px; }
+      .identity { display: none; }
+      .layout { height: auto; }
+      .browser-panel { min-height: 52vh; }
+      .chat-panel { min-height: 540px; }
+      .browser-form { padding: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">t</span>
+      <span><span class="brand-name">thinkbaby</span><span class="brand-caption" style="display:block">browse together</span></span>
+    </a>
+    <div class="account">
+      <div class="identity">
+        <strong>{{ user["username"] }}</strong>
+        <span class="role-pill">{{ user["role"] }}</span>
+      </div>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="logout" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel browser-panel" aria-label="Browser proxy">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span class="panel-icon" aria-hidden="true">⌕</span>
+          <span>Browser <span class="panel-subtitle">A private window into the web</span></span>
+        </div>
+        <span class="live">Proxy ready</span>
+      </div>
+      <form class="browser-form" action="{{ url_for('proxy') }}" method="get" target="browser-frame">
+        <input class="url-input" type="url" name="url" placeholder="https://example.com" aria-label="Website URL" required>
+        <button class="primary" type="submit">Browse</button>
+      </form>
+      <div class="frame-empty" id="frame-empty">
+        <span class="welcome-mark" aria-hidden="true">↗</span>
+        <b>Your browsing space</b>
+        <span>Enter a URL above to open a page alongside chat.</span>
+      </div>
+      <iframe class="browser-frame" id="browser-frame" name="browser-frame" title="Proxied web page" sandbox="allow-forms allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+    </section>
+
+    <section class="panel chat-panel" aria-label="Thinkbaby live chat">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span class="panel-icon" aria-hidden="true">✦</span>
+          <span># thinkbaby <span class="panel-subtitle">The community lounge</span></span>
+        </div>
+        <span class="live">Live chat</span>
+      </div>
+      <div class="chat-feed" id="chat-feed" aria-live="polite">
+        <div class="welcome" id="chat-welcome">
+          <span class="welcome-mark" aria-hidden="true">✦</span>
+          <strong>Welcome to thinkbaby</strong>
+          <span>Say hello and make yourself at home.<br>Be kind, keep it cozy.</span>
+        </div>
+      </div>
+      {% if role_rank >= 4 %}
+      <details class="staff-panel">
+        <summary>Staff tools · invitations &amp; roles</summary>
+        <div class="staff-content">
+          <div class="staff-actions">
+            <button type="button" id="create-invite">Create one-time invite</button>
+            <button type="button" id="refresh-staff">Refresh members</button>
+          </div>
+          <div id="invite-result" class="invite-code" aria-live="polite"></div>
+          <div id="staff-list"></div>
+          <div id="staff-error" class="error-line" role="alert"></div>
+        </div>
+      </details>
+      {% endif %}
+      <div class="chat-compose">
+        <form class="chat-form" id="chat-form">
+          <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="Message #thinkbaby…" aria-label="Write a message" required>
+          <button class="send-button" type="submit" aria-label="Send message">↑</button>
+        </form>
+        <div class="chat-hint"><span>Enter to send · 1000 characters max</span><span>Polling live</span></div>
+        <div class="error-line" id="chat-error" role="alert"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    const roleRank = {{ role_rank }};
+    const feed = document.getElementById("chat-feed");
+    const chatError = document.getElementById("chat-error");
+    let firstLoad = true;
+
+    function api(path, options = {}) {
+      const headers = { "X-CSRF-Token": csrfToken, ...(options.headers || {}) };
+      return fetch(path, { ...options, headers });
+    }
+
+    function addMessage(message) {
+      if (firstLoad) {
+        feed.replaceChildren();
+        firstLoad = false;
+      }
+      const article = document.createElement("article");
+      article.className = "message";
+      const avatar = document.createElement("span");
+      avatar.className = "avatar";
+      avatar.textContent = message.username.slice(0, 1).toUpperCase();
+      const main = document.createElement("div");
+      main.className = "message-main";
+      const meta = document.createElement("div");
+      meta.className = "message-meta";
+      const name = document.createElement("span");
+      name.className = "message-name";
+      name.textContent = message.username;
+      const role = document.createElement("span");
+      role.className = "message-role";
+      role.textContent = message.role;
+      const time = document.createElement("time");
+      time.className = "message-time";
+      time.dateTime = message.created_at;
+      time.textContent = new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      meta.append(name, role, time);
+      if (message.can_delete && !message.deleted) {
+        const remove = document.createElement("button");
+        remove.className = "delete-message";
+        remove.type = "button";
+        remove.textContent = "remove";
+        remove.setAttribute("aria-label", "Remove message");
+        remove.addEventListener("click", async () => {
+          const response = await api(`/api/messages/${message.id}`, { method: "DELETE" });
+          if (!response.ok) chatError.textContent = "Could not remove that message.";
+          await loadMessages();
+        });
+        meta.append(remove);
+      }
+      const content = document.createElement("div");
+      content.className = "message-text" + (message.deleted ? " removed" : "");
+      content.textContent = message.content;
+      main.append(meta, content);
+      article.append(avatar, main);
+      feed.append(article);
+    }
+
+    async function loadMessages() {
+      try {
+        const response = await api("/api/messages");
+        if (!response.ok) throw new Error("Chat could not be refreshed.");
+        const data = await response.json();
+        feed.replaceChildren();
+        firstLoad = false;
+        if (data.messages.length === 0) {
+          const welcome = document.createElement("div");
+          welcome.className = "welcome";
+          welcome.innerHTML = '<span class="welcome-mark" aria-hidden="true">✦</span><strong>Welcome to thinkbaby</strong><span>Say hello and make yourself at home.<br>Be kind, keep it cozy.</span>';
+          feed.append(welcome);
+          return;
+        }
+        data.messages.forEach(addMessage);
+        feed.scrollTop = feed.scrollHeight;
+      } catch {
+        chatError.textContent = "Chat connection interrupted. Retrying…";
+      }
+    }
+
+    document.getElementById("chat-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("message-input");
+      const content = input.value.trim();
+      if (!content) return;
+      chatError.textContent = "";
+      try {
+        const response = await api("/api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Message could not be sent.");
+        input.value = "";
+        await loadMessages();
+      } catch (error) {
+        chatError.textContent = error.message || "Message could not be sent.";
+      }
+    });
+
+    const browserForm = document.querySelector(".browser-form");
+    const browserFrame = document.getElementById("browser-frame");
+    const frameEmpty = document.getElementById("frame-empty");
+    browserForm.addEventListener("submit", () => {
+      browserFrame.hidden = false;
+      frameEmpty.hidden = true;
+    });
+
+    {% if role_rank >= 4 %}
+    const staffError = document.getElementById("staff-error");
+    const roleNames = {{ role_names|tojson }};
+
+    async function refreshStaff() {
+      staffError.textContent = "";
+      const response = await api("/api/staff");
+      const data = await response.json();
+      if (!response.ok) {
+        staffError.textContent = data.error || "Staff list could not be loaded.";
+        return;
+      }
+      const list = document.getElementById("staff-list");
+      list.replaceChildren();
+      data.users.forEach((user) => {
+        const row = document.createElement("div");
+        row.className = "staff-row";
+        const label = document.createElement("span");
+        label.textContent = `${user.username} · ${user.role}`;
+        row.append(label);
+        if (user.role !== "Owner") {
+          const select = document.createElement("select");
+          select.setAttribute("aria-label", `Role for ${user.username}`);
+          roleNames.filter((role) => role !== "Owner").forEach((role) => {
+            if (roleRank[role] < {{ role_rank }}) {
+              const option = document.createElement("option");
+              option.value = role;
+              option.textContent = role;
+              option.selected = role === user.role;
+              select.append(option);
+            }
+          });
+          if (select.options.length) {
+            select.addEventListener("change", async () => {
+              const result = await api("/api/roles", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: user.username, role: select.value })
+              });
+              const resultData = await result.json();
+              if (!result.ok) staffError.textContent = resultData.error || "Role could not be updated.";
+              else refreshStaff();
+            });
+            row.append(select);
+          }
+        }
+        list.append(row);
+      });
+    }
+
+    document.getElementById("refresh-staff").addEventListener("click", refreshStaff);
+    document.getElementById("create-invite").addEventListener("click", async () => {
+      const result = await api("/api/invitations", { method: "POST" });
+      const data = await result.json();
+      const output = document.getElementById("invite-result");
+      if (!result.ok) {
+        staffError.textContent = data.error || "Invitation could not be created.";
+        return;
+      }
+      output.textContent = `One-time invite (copy now): ${location.origin}${data.registration_url}`;
+    });
+    document.querySelector(".staff-panel").addEventListener("toggle", (event) => {
+      if (event.target.open) refreshStaff();
+    });
+    {% endif %}
+
+    loadMessages();
+    window.setInterval(loadMessages, 2500);
+  </script>
+</body>
+</html>
