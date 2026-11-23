@@ -60,7 +60,7 @@
         </div>
         <h1>{{ profile_user["username"] }}</h1>
         <span class="role">{{ role_badges[profile_user["role"]] }} {{ profile_user["role"] }}</span>
-        {% if profile_user["custom_tag"] %}<span class="tag">{{ profile_user["custom_tag"] }}</span>{% endif %}
+        {% if profile_user["custom_tag"] %}<span class="tag" style="border-color: {{ profile_user['custom_tag_color'] }}; color: {{ profile_user['custom_tag_color'] }}">{{ profile_user["custom_tag"] }}</span>{% endif %}
         {% for category, message in get_flashed_messages(with_categories=true) %}
         <div class="notice {{ category }}" role="status">{{ message }}</div>
         {% endfor %}
@@ -74,6 +74,8 @@
           <input id="avatar" name="avatar" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp">
           <label for="banner">Profile banner (PNG, JPG, GIF, or WebP)</label>
           <input id="banner" name="banner" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp">
+          <label for="tag_color">Tag color</label>
+          <input id="tag_color" name="tag_color" type="color" value="{{ profile_user['custom_tag_color'] }}">
           <button type="submit">Save profile</button>
         </form>
         {% else %}

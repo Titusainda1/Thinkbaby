@@ -152,7 +152,7 @@
       <div class="identity">
         <strong>{{ user["username"] }}</strong>
         <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
-        {% if user["custom_tag"] %}<span class="role-pill">{{ user["custom_tag"] }}</span>{% endif %}
+        {% if user["custom_tag"] %}<span class="role-pill" style="border-color: {{ user['custom_tag_color'] }}; color: {{ user['custom_tag_color'] }}">{{ user["custom_tag"] }}</span>{% endif %}
       </div>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -199,6 +199,37 @@
           <div id="staff-list"></div>
           <div id="staff-error" class="error-line" role="alert"></div>
         </div>
+      </details>
+      {% endif %}
+      <details class="staff-panel" id="online-panel">
+        <summary>🟢 Online &amp; offline</summary>
+        <div class="staff-content" id="presence-list"></div>
+      </details>
+      <details class="staff-panel">
+        <summary>🚩 Report a member</summary>
+        <div class="staff-content">
+          <input class="staff-input" id="report-target" placeholder="Username or leave blank">
+          <textarea class="staff-input" id="report-reason" maxlength="500" placeholder="What happened?" style="min-height:70px"></textarea>
+          <button type="button" id="submit-report">Submit report</button>
+        </div>
+      </details>
+      {% if role_rank >= 5 %}
+      <details class="staff-panel">
+        <summary>👑 Owner-only moderator log</summary>
+        <div class="staff-content" id="owner-actions"></div>
+      </details>
+      <details class="staff-panel">
+        <summary>😀 Create custom emoji</summary>
+        <div class="staff-content">
+          <input class="staff-input" id="emoji-name" placeholder="Emoji name: party" maxlength="24">
+          <input class="staff-input" id="emoji-file" type="file" accept=".png,.gif,.webp,image/png,image/gif,image/webp">
+          <button type="button" id="create-emoji">Create emoji</button>
+          <div id="emoji-result"></div>
+        </div>
+      </details>
+      <details class="staff-panel">
+        <summary>🚩 Owner reports</summary>
+        <div class="staff-content" id="owner-reports"></div>
       </details>
       {% endif %}
     </aside>
@@ -256,6 +287,7 @@
     const feed = document.getElementById("chat-feed");
     const chatError = document.getElementById("chat-error");
     let firstLoad = true;
+    let customEmojis = {};
 
     function api(path, options = {}) {
       const headers = { "X-CSRF-Token": csrfToken, ...(options.headers || {}) };
@@ -294,11 +326,21 @@
       const role = document.createElement("span");
       role.className = "message-role";
       role.textContent = `${message.role_badge ? message.role_badge + " " : ""}${message.role}`;
+      const metaNodes = [name, role];
+      if (message.custom_tag) {
+        const tag = document.createElement("span");
+        tag.className = "message-role";
+        tag.style.border = `1px solid ${message.custom_tag_color}`;
+        tag.style.color = message.custom_tag_color;
+        tag.textContent = message.custom_tag;
+        metaNodes.push(tag);
+      }
       const time = document.createElement("time");
       time.className = "message-time";
       time.dateTime = message.created_at;
       time.textContent = new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      meta.append(name, role, time);
+      metaNodes.push(time);
+      meta.append(...metaNodes);
       if (message.can_delete && !message.deleted) {
         const remove = document.createElement("button");
         remove.className = "delete-message";
@@ -312,9 +354,46 @@
         });
         meta.append(remove);
       }
+      if (!message.deleted) {
+        const report = document.createElement("button");
+        report.className = "delete-message";
+        report.type = "button";
+        report.textContent = "report";
+        report.addEventListener("click", async () => {
+          const reason = window.prompt(`Why are you reporting this message by ${message.username}?`);
+          if (!reason || !reason.trim()) return;
+          const response = await api("/api/reports", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message_id: message.id, target_id: null, reason: reason.trim() })
+          });
+          const data = await response.json();
+          chatError.textContent = response.ok ? "Report submitted." : (data.error || "Report failed.");
+        });
+        meta.append(report);
+      }
       const content = document.createElement("div");
       content.className = "message-text" + (message.deleted ? " removed" : "");
-      content.textContent = message.content;
+      if (!message.deleted) {
+        const parts = message.content.split(/(:[a-z0-9_]{2,24}:)/gi);
+        parts.forEach((part) => {
+          const match = /^:([a-z0-9_]{2,24})$/i.exec(part);
+          if (match && customEmojis[match[1].toLowerCase()]) {
+            const image = document.createElement("img");
+            image.src = customEmojis[match[1].toLowerCase()];
+            image.alt = `:${match[1]}:`;
+            image.style.width = "22px";
+            image.style.height = "22px";
+            image.style.objectFit = "contain";
+            image.style.verticalAlign = "middle";
+            content.append(image);
+          } else {
+            content.append(document.createTextNode(part));
+          }
+        });
+      } else {
+        content.textContent = message.content;
+      }
       main.append(meta, content);
       article.append(avatar, main);
       feed.append(article);
@@ -484,8 +563,150 @@
     });
     {% endif %}
 
+    async function loadEmojis() {
+      try {
+        const response = await api("/api/emojis");
+        if (response.ok) customEmojis = (await response.json()).emojis || {};
+      } catch {}
+    }
+
+    async function refreshPresence() {
+      const list = document.getElementById("presence-list");
+      if (!list) return;
+      const response = await api("/api/presence");
+      if (!response.ok) return;
+      const data = await response.json();
+      list.replaceChildren();
+      data.users.forEach((member) => {
+        const row = document.createElement("div");
+        row.className = "staff-row";
+        const label = document.createElement("span");
+        const dot = member.online ? "🟢" : "⚪";
+        label.textContent = `${dot} ${member.username} · ${member.role}`;
+        if (member.custom_tag) {
+          const tag = document.createElement("span");
+          tag.style.marginLeft = "6px";
+          tag.style.padding = "2px 5px";
+          tag.style.border = `1px solid ${member.custom_tag_color}`;
+          tag.style.borderRadius = "999px";
+          tag.style.color = member.custom_tag_color;
+          tag.style.fontSize = "9px";
+          tag.textContent = member.custom_tag;
+          label.append(tag);
+        }
+        row.append(label);
+        list.append(row);
+      });
+    }
+
+    document.getElementById("submit-report").addEventListener("click", async () => {
+      const reason = document.getElementById("report-reason").value.trim();
+      const username = document.getElementById("report-target").value.trim();
+      if (!reason) {
+        chatError.textContent = "A report reason is required.";
+        return;
+      }
+      let targetId = null;
+      if (username) {
+        const presenceResponse = await api("/api/presence");
+        if (presenceResponse.ok) {
+          const presence = await presenceResponse.json();
+          const target = presence.users.find((item) => item.username.toLowerCase() === username.toLowerCase());
+          targetId = target ? target.id : null;
+        }
+      }
+      const response = await api("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason, target_id: targetId })
+      });
+      const data = await response.json();
+      chatError.textContent = response.ok ? "Report submitted." : (data.error || "Report failed.");
+      if (response.ok) {
+        document.getElementById("report-reason").value = "";
+        document.getElementById("report-target").value = "";
+      }
+    });
+
+    {% if role_rank >= 5 %}
+    async function refreshOwnerActions() {
+      const response = await api("/api/owner/actions");
+      if (!response.ok) return;
+      const data = await response.json();
+      const list = document.getElementById("owner-actions");
+      list.replaceChildren();
+      data.actions.forEach((action) => {
+        const row = document.createElement("div");
+        row.className = "staff-row";
+        row.textContent = `${action.staff_name} → ${action.target_name}: ${action.action} — ${action.details}`;
+        list.append(row);
+      });
+    }
+
+    async function refreshOwnerReports() {
+      const response = await api("/api/owner/reports");
+      if (!response.ok) return;
+      const data = await response.json();
+      const list = document.getElementById("owner-reports");
+      list.replaceChildren();
+      data.reports.forEach((report) => {
+        const row = document.createElement("div");
+        row.className = "staff-row";
+        row.textContent = `${report.reporter_name} reported ${report.target_name || "a message"}: ${report.reason} (${report.status})`;
+        if (report.status !== "resolved") {
+          const resolve = document.createElement("button");
+          resolve.type = "button";
+          resolve.textContent = "Resolve";
+          resolve.addEventListener("click", async () => {
+            await api(`/api/owner/reports/${report.id}/resolve`, { method: "POST" });
+            refreshOwnerReports();
+          });
+          row.append(resolve);
+        }
+        list.append(row);
+      });
+    }
+
+    document.getElementById("create-emoji").addEventListener("click", async () => {
+      const name = document.getElementById("emoji-name").value.trim();
+      const file = document.getElementById("emoji-file").files[0];
+      if (!name || !file) {
+        document.getElementById("emoji-result").textContent = "Name and image are required.";
+        return;
+      }
+      const form = new FormData();
+      form.append("name", name);
+      form.append("emoji", file);
+      const response = await fetch("/api/emojis", {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
+        body: form
+      });
+      const data = await response.json();
+      document.getElementById("emoji-result").textContent =
+        response.ok ? `Created :${data.name}:` : (data.error || "Emoji could not be created.");
+      if (response.ok) loadEmojis();
+    });
+    {% endif %}
+
+    document.getElementById("online-panel").addEventListener("toggle", (event) => {
+      if (event.target.open) refreshPresence();
+    });
+    {% if role_rank >= 5 %}
+    const ownerActionDetails = document.querySelectorAll(".staff-panel");
+    ownerActionDetails.forEach((panel) => {
+      panel.addEventListener("toggle", (event) => {
+        if (!event.target.open) return;
+        if (event.target.querySelector("summary")?.textContent.includes("moderator log")) refreshOwnerActions();
+        if (event.target.querySelector("summary")?.textContent.includes("Owner reports")) refreshOwnerReports();
+      });
+    });
+    {% endif %}
+    loadEmojis();
+    refreshPresence();
     loadMessages();
     window.setInterval(loadMessages, 2500);
+    window.setInterval(refreshPresence, 10000);
   </script>
 </body>
 </html>

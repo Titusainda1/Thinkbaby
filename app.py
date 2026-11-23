@@ -155,7 +155,24 @@ def init_db():
             name TEXT NOT NULL,
             emoji TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
+            tag_color TEXT NOT NULL DEFAULT '#a8a8a8',
             is_premium INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS custom_emojis (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            filename TEXT NOT NULL,
+            created_by INTEGER NOT NULL REFERENCES users(id),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS reports (
+            id INTEGER PRIMARY KEY,
+            reporter_id INTEGER NOT NULL REFERENCES users(id),
+            target_id INTEGER REFERENCES users(id),
+            message_id INTEGER REFERENCES messages(id),
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
         CREATE TABLE IF NOT EXISTS channels (
@@ -194,12 +211,29 @@ def init_db():
         database.execute("ALTER TABLE users ADD COLUMN email TEXT")
     if "trial_mod_until" not in user_columns:
         database.execute("ALTER TABLE users ADD COLUMN trial_mod_until TEXT")
-    for column in ("banner_filename", "custom_tag", "muted_until", "banned_at"):
+    for column in (
+        "banner_filename",
+        "custom_tag",
+        "custom_tag_color",
+        "muted_until",
+        "banned_at",
+        "last_seen_at",
+    ):
         if column not in user_columns:
             default = " TEXT"
             if column in {"banner_filename", "custom_tag"}:
                 default = " TEXT NOT NULL DEFAULT ''"
+            if column == "custom_tag_color":
+                default = " TEXT NOT NULL DEFAULT '#a8a8a8'"
             database.execute(f"ALTER TABLE users ADD COLUMN {column}{default}")
+
+    shop_columns = {
+        row["name"] for row in database.execute("PRAGMA table_info(shop_items)")
+    }
+    if "tag_color" not in shop_columns:
+        database.execute(
+            "ALTER TABLE shop_items ADD COLUMN tag_color TEXT NOT NULL DEFAULT '#a8a8a8'"
+        )
 
     message_columns = {
         row["name"] for row in database.execute("PRAGMA table_info(messages)")
@@ -276,6 +310,15 @@ def load_user_and_check_csrf():
         if user_id is not None
         else None
     )
+    if g.user is not None:
+        database.execute(
+            "UPDATE users SET last_seen_at=? WHERE id=?",
+            (datetime.now(timezone.utc).isoformat(timespec="seconds"), g.user["id"]),
+        )
+        database.commit()
+        g.user = database.execute(
+            "SELECT * FROM users WHERE id=?", (g.user["id"],)
+        ).fetchone()
 
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
         supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token")
@@ -481,6 +524,10 @@ def message_dict(row, viewer_id, viewer_role):
         "username": row["username"],
         "role": row["role"],
         "role_badge": ROLE_BADGES[row["role"]],
+        "custom_tag": row["custom_tag"] if "custom_tag" in row.keys() else "",
+        "custom_tag_color": (
+            row["custom_tag_color"] if "custom_tag_color" in row.keys() else "#a8a8a8"
+        ),
         "profile_url": url_for("member_profile", username=row["username"]),
         "avatar_url": (
             url_for("static", filename="thinkbaby.png")
@@ -558,15 +605,15 @@ def shop():
             "INSERT INTO shop_items (name, emoji, description, is_premium) "
             "VALUES (?, ?, ?, ?)",
             (
-                ("Cozy", "☁️", "A calm pastel community tag.", 0),
-                ("Stargazer", "✨", "For members who reach for more.", 0),
-                ("Neon", "⚡", "A bright, energetic profile tag.", 0),
-                ("Premium", "💎", "Premium cosmetics — coming soon.", 1),
+                ("Cozy", "", "A calm pastel community tag.", 0),
+                ("Stargazer", "", "For members who reach for more.", 0),
+                ("Neon", "", "A bright, energetic profile tag.", 0),
+                ("Premium", "", "Premium cosmetics — coming soon.", 1),
             ),
         )
         database.commit()
     items = database.execute(
-        "SELECT id, name, emoji, description, is_premium "
+        "SELECT id, name, emoji, description, tag_color, is_premium "
         "FROM shop_items ORDER BY is_premium, id"
     ).fetchall()
     return render_template(
@@ -586,15 +633,16 @@ def select_shop_tag():
     if not isinstance(item_id, int):
         return jsonify(error="Choose a valid shop item."), 400
     item = get_db().execute(
-        "SELECT name, emoji, is_premium FROM shop_items WHERE id = ?", (item_id,)
+        "SELECT name, emoji, tag_color, is_premium FROM shop_items WHERE id = ?", (item_id,)
     ).fetchone()
     if item is None:
         return jsonify(error="Shop item not found."), 404
     if item["is_premium"]:
         return jsonify(error="Premium is coming soon."), 409
-    tag = f"{item['emoji']} {item['name']}" if item["emoji"] else item["name"]
+    tag = item["name"]
     get_db().execute(
-        "UPDATE users SET custom_tag = ? WHERE id = ?", (tag, g.user["id"])
+        "UPDATE users SET custom_tag=?, custom_tag_color=? WHERE id=?",
+        (tag, item["tag_color"], g.user["id"]),
     )
     get_db().commit()
     return jsonify(tag=tag)
@@ -605,15 +653,17 @@ def select_shop_tag():
 def create_shop_item():
     data = request.get_json(silent=True) or {}
     name = str(data.get("name", "")).strip()[:30]
-    emoji = str(data.get("emoji", "")).strip()[:8]
     description = str(data.get("description", "")).strip()[:160]
+    tag_color = str(data.get("tag_color", "#a8a8a8")).strip()
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", tag_color):
+        tag_color = "#a8a8a8"
     is_premium = 1 if data.get("is_premium") is True else 0
     if not name:
         return jsonify(error="A tag name is required."), 400
     cursor = get_db().execute(
-        "INSERT INTO shop_items (name, emoji, description, is_premium) "
-        "VALUES (?, ?, ?, ?)",
-        (name, emoji, description, is_premium),
+        "INSERT INTO shop_items (name, emoji, description, tag_color, is_premium) "
+        "VALUES (?, '', ?, ?, ?)",
+        (name, description, tag_color, is_premium),
     )
     get_db().commit()
     return jsonify(id=cursor.lastrowid, name=name), 201
@@ -637,6 +687,9 @@ def profile():
                 flash("Images must be 5 MB or smaller.", "error")
                 return redirect(url_for("profile"))
             updates = {"bio": bio}
+            tag_color = request.form.get("tag_color", "#a8a8a8").strip()
+            if re.fullmatch(r"#[0-9A-Fa-f]{6}", tag_color):
+                updates["custom_tag_color"] = tag_color
             if isinstance(avatar, str):
                 updates["avatar_filename"] = avatar
             if isinstance(banner, str):
@@ -651,7 +704,7 @@ def profile():
             return redirect(url_for("profile"))
     profile_user = get_db().execute(
         "SELECT id, username, role, bio, avatar_filename, banner_filename, "
-        "custom_tag, created_at "
+        "custom_tag, custom_tag_color, created_at "
         "FROM users WHERE id = ?",
         (g.user["id"],),
     ).fetchone()
@@ -663,7 +716,7 @@ def profile():
 def member_profile(username):
     profile_user = get_db().execute(
         "SELECT id, username, role, bio, avatar_filename, banner_filename, "
-        "custom_tag, created_at "
+        "custom_tag, custom_tag_color, created_at "
         "FROM users WHERE username = ? COLLATE NOCASE",
         (username,),
     ).fetchone()
@@ -841,7 +894,7 @@ def get_messages():
     rows = get_db().execute(
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
-               users.avatar_filename,
+               users.avatar_filename, users.custom_tag, users.custom_tag_color,
                messages.content, messages.created_at, messages.deleted_at
         FROM messages JOIN users ON users.id = messages.user_id
         WHERE messages.channel_id = ?
@@ -894,7 +947,7 @@ def send_message():
     row = database.execute(
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
-               users.avatar_filename,
+               users.avatar_filename, users.custom_tag, users.custom_tag_color,
                messages.content, messages.created_at, messages.deleted_at
         FROM messages JOIN users ON users.id = messages.user_id
         WHERE messages.id = ?
@@ -940,6 +993,147 @@ def list_staff():
         "FROM users ORDER BY username COLLATE NOCASE"
     ).fetchall()
     return jsonify(users=[dict(row) for row in rows])
+
+
+@app.get("/api/presence")
+@login_required
+def get_presence():
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat(timespec="seconds")
+    rows = get_db().execute(
+        """
+        SELECT id, username, role, custom_tag, custom_tag_color, last_seen_at
+        FROM users
+        WHERE banned_at IS NULL
+        ORDER BY
+            CASE WHEN last_seen_at IS NOT NULL AND last_seen_at >= ? THEN 0 ELSE 1 END,
+            username COLLATE NOCASE
+        """,
+        (cutoff,),
+    ).fetchall()
+    users = []
+    for row in rows:
+        item = dict(row)
+        item["online"] = bool(
+            row["last_seen_at"] is not None and row["last_seen_at"] >= cutoff
+        )
+        users.append(item)
+    return jsonify(users=users)
+
+
+@app.get("/api/owner/actions")
+@staff_required("Owner")
+def owner_actions():
+    rows = get_db().execute(
+        """
+        SELECT moderation_actions.id, moderation_actions.action,
+               moderation_actions.details, moderation_actions.created_at,
+               staff.username AS staff_name, target.username AS target_name
+        FROM moderation_actions
+        JOIN users staff ON staff.id = moderation_actions.staff_id
+        JOIN users target ON target.id = moderation_actions.target_id
+        WHERE moderation_actions.staff_id IN (
+            SELECT id FROM users WHERE role IN ('Admin', 'Moderator', 'Trial Mod')
+        )
+        ORDER BY moderation_actions.id DESC LIMIT 200
+        """,
+    ).fetchall()
+    return jsonify(actions=[dict(row) for row in rows])
+
+
+@app.post("/api/reports")
+@login_required
+def create_report():
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason", "")).strip()[:500]
+    target_id = data.get("target_id")
+    message_id = data.get("message_id")
+    if not reason:
+        return jsonify(error="A report reason is required."), 400
+    if not isinstance(target_id, int) and not isinstance(message_id, int):
+        return jsonify(error="Choose a user or message to report."), 400
+    get_db().execute(
+        "INSERT INTO reports (reporter_id, target_id, message_id, reason) "
+        "VALUES (?, ?, ?, ?)",
+        (
+            g.user["id"],
+            target_id if isinstance(target_id, int) else None,
+            message_id if isinstance(message_id, int) else None,
+            reason,
+        ),
+    )
+    get_db().commit()
+    return jsonify(result="Report submitted."), 201
+
+
+@app.get("/api/owner/reports")
+@staff_required("Owner")
+def owner_reports():
+    rows = get_db().execute(
+        """
+        SELECT reports.id, reports.reason, reports.status, reports.created_at,
+               reporter.username AS reporter_name,
+               target.username AS target_name, reports.message_id
+        FROM reports
+        JOIN users reporter ON reporter.id = reports.reporter_id
+        LEFT JOIN users target ON target.id = reports.target_id
+        ORDER BY reports.id DESC LIMIT 200
+        """,
+    ).fetchall()
+    return jsonify(reports=[dict(row) for row in rows])
+
+
+@app.post("/api/owner/reports/<int:report_id>/resolve")
+@staff_required("Owner")
+def resolve_report(report_id):
+    get_db().execute(
+        "UPDATE reports SET status='resolved' WHERE id=?", (report_id,)
+    )
+    get_db().commit()
+    return jsonify(result="Report resolved.")
+
+
+@app.get("/api/emojis")
+@login_required
+def list_emojis():
+    rows = get_db().execute(
+        "SELECT name, filename FROM custom_emojis ORDER BY name COLLATE NOCASE"
+    ).fetchall()
+    emojis = {
+        row["name"]: url_for("uploaded_file", filename=row["filename"])
+        for row in rows
+    }
+    return jsonify(emojis=emojis)
+
+
+@app.post("/api/emojis")
+@staff_required("Owner")
+def create_emoji():
+    name = str(request.form.get("name", "")).strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]{2,24}", name):
+        return jsonify(error="Emoji names must be 2–24 letters, numbers, or underscores."), 400
+    upload = request.files.get("emoji")
+    if upload is None:
+        return jsonify(error="Choose a PNG or GIF emoji image."), 400
+    filename = secure_filename(upload.filename)
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in {"png", "gif", "webp"}:
+        return jsonify(error="Emoji images must be PNG, GIF, or WebP."), 400
+    upload.stream.seek(0, 2)
+    size = upload.stream.tell()
+    upload.stream.seek(0)
+    if size > 1024 * 1024:
+        return jsonify(error="Emoji images must be 1 MB or smaller."), 400
+    stored_name = f"emoji-{uuid.uuid4().hex}.{extension}"
+    upload.save(os.path.join(app.config["UPLOAD_FOLDER"], stored_name))
+    try:
+        get_db().execute(
+            "INSERT INTO custom_emojis (name, filename, created_by) VALUES (?, ?, ?)",
+            (name, stored_name, g.user["id"]),
+        )
+        get_db().commit()
+    except sqlite3.IntegrityError:
+        return jsonify(error="That emoji name is already in use."), 409
+    return jsonify(name=name, url=url_for("uploaded_file", filename=stored_name)), 201
 
 
 @app.post("/api/roles")
@@ -1010,6 +1204,25 @@ def clear_user_messages(user_id):
     return jsonify(username=target["username"]), 200
 
 
+def record_moderation_action(target_id, action, details):
+    database = get_db()
+    database.execute(
+        "INSERT INTO moderation_actions (staff_id, target_id, action, details) "
+        "VALUES (?, ?, ?, ?)",
+        (g.user["id"], target_id, action, details[:500]),
+    )
+    general = database.execute(
+        "SELECT id FROM channels WHERE slug='general'"
+    ).fetchone()
+    if general is not None:
+        database.execute(
+            "INSERT INTO messages (user_id, channel_id, content) "
+            "VALUES (?, ?, ?)",
+            (g.user["id"], general["id"], f"🛡️ {g.user['username']} {details[:1000]}"),
+        )
+    database.commit()
+
+
 def parse_duration(value):
     match = re.fullmatch(r"(\d+)(m|h|d)", (value or "").strip().lower())
     if not match:
@@ -1068,6 +1281,9 @@ def run_staff_command():
             (g.user["id"], message["id"]),
         )
         database.commit()
+        record_moderation_action(
+            message["user_id"], "delete", f"deleted message #{message['id']}"
+        )
         return jsonify(result="Message deleted.")
 
     if command == "/purge":
@@ -1098,6 +1314,9 @@ def run_staff_command():
             (g.user["id"], target["id"], count),
         )
         database.commit()
+        record_moderation_action(
+            target["id"], "purge", f"purged up to {count} messages from {args[0]}"
+        )
         return jsonify(result=f"Purged up to {count} messages.")
 
     if command in {"/warn", "/mute", "/unmute", "/ban", "/unban"}:
@@ -1118,12 +1337,10 @@ def run_staff_command():
                 "INSERT INTO warnings (user_id, staff_id, reason) VALUES (?, ?, ?)",
                 (target["id"], g.user["id"], reason[:500]),
             )
-            database.execute(
-                "INSERT INTO moderation_actions (staff_id, target_id, action, details) "
-                "VALUES (?, ?, 'warn', ?)",
-                (g.user["id"], target["id"], reason[:500]),
-            )
             database.commit()
+            record_moderation_action(
+                target["id"], "warn", f"warned {target['username']}: {reason}"
+            )
             return jsonify(result=f"{target['username']} was warned.")
 
         if command == "/mute":
@@ -1141,6 +1358,9 @@ def run_staff_command():
                 "UPDATE users SET muted_until=? WHERE id=?", (until, target["id"])
             )
             database.commit()
+            record_moderation_action(
+                target["id"], "mute", f"muted {target['username']} for {args[1]}"
+            )
             return jsonify(result=f"{target['username']} was muted.")
 
         if command == "/unmute":
@@ -1150,6 +1370,9 @@ def run_staff_command():
                 "UPDATE users SET muted_until=NULL WHERE id=?", (target["id"],)
             )
             database.commit()
+            record_moderation_action(
+                target["id"], "unmute", f"unmuted {target['username']}"
+            )
             return jsonify(result=f"{target['username']} was unmuted.")
 
         if command in {"/ban", "/unban"}:
@@ -1160,6 +1383,11 @@ def run_staff_command():
                 "UPDATE users SET banned_at=? WHERE id=?", (banned_at, target["id"])
             )
             database.commit()
+            record_moderation_action(
+                target["id"],
+                "ban" if command == "/ban" else "unban",
+                f"{'banned' if command == '/ban' else 'unbanned'} {target['username']}",
+            )
             return jsonify(result=f"{target['username']} was {'banned' if command == '/ban' else 'unbanned'}.")
 
     if command == "/role":
@@ -1179,6 +1407,9 @@ def run_staff_command():
             return jsonify(error="You can only manage users below your role."), 403
         database.execute("UPDATE users SET role=? WHERE id=?", (role, target["id"]))
         database.commit()
+        record_moderation_action(
+            target["id"], "role", f"changed {args[0]} to {role}"
+        )
         return jsonify(result=f"{args[0]} is now {role}.")
 
     if command == "/invite":

@@ -137,6 +137,22 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["tag"], "☁️ Cozy")
 
+    def test_member_can_submit_report(self):
+        response = self.client.post(
+            "/api/reports",
+            json={"target_id": self.member_id, "reason": "Needs review"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201)
+
+    def test_owner_can_read_presence_and_owner_actions(self):
+        presence = self.client.get("/api/presence")
+        self.assertEqual(presence.status_code, 200)
+        self.assertIn("users", presence.get_json())
+        actions = self.client.get("/api/owner/actions")
+        self.assertEqual(actions.status_code, 200)
+        self.assertIn("actions", actions.get_json())
+
     def test_owner_password_can_be_reset_with_a_hidden_prompt(self):
         password = "new-owner-password"
         result = thinkbaby.app.test_cli_runner().invoke(
