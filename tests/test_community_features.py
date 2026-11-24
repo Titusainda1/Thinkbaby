@@ -46,6 +46,13 @@ class CommunityFeaturesTest(unittest.TestCase):
             session["_csrf_token"] = "register-csrf-token"
         return client
 
+    def create_member_client(self):
+        client = thinkbaby.app.test_client()
+        with client.session_transaction() as session:
+            session["user_id"] = self.member_id
+            session["_csrf_token"] = "member-csrf-token"
+        return client
+
     def test_messages_are_separated_by_channel(self):
         response = self.client.post(
             "/api/messages",
@@ -137,7 +144,7 @@ class CommunityFeaturesTest(unittest.TestCase):
             headers={"X-CSRF-Token": "test-csrf-token"},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["tag"], "☁️ Cozy")
+        self.assertEqual(response.get_json()["tag"], "Cozy")
 
     def test_owner_can_create_emojis_from_image_formats(self):
         for index, image_format in enumerate(("BMP", "JPEG", "GIF", "TIFF", "PNG")):
@@ -193,6 +200,56 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(actions.status_code, 200)
         self.assertIn("actions", actions.get_json())
 
+    def test_staff_channel_is_private_to_staff(self):
+        response = self.create_member_client().get("/?channel=staff")
+        self.assertEqual(response.status_code, 404)
+        response = self.create_member_client().get("/api/messages?channel=staff")
+        self.assertEqual(response.status_code, 404)
+
+    def test_direct_messages_are_private_and_can_be_filtered_per_user(self):
+        owner_dm = self.client.post(
+            "/api/dms",
+            json={"user_id": self.member_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(owner_dm.status_code, 200)
+        channel = owner_dm.get_json()["channel"]
+        member_client = self.create_member_client()
+        sent = member_client.post(
+            "/api/messages",
+            json={"content": "spoiler details", "channel": channel},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(sent.status_code, 201)
+        filtered = self.client.post(
+            f"/api/dms/{channel}/filters",
+            json={"word": "spoiler"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(filtered.status_code, 201)
+        owner_messages = self.client.get(
+            f"/api/messages?channel={channel}"
+        ).get_json()["messages"]
+        member_messages = member_client.get(
+            f"/api/messages?channel={channel}"
+        ).get_json()["messages"]
+        self.assertEqual(owner_messages[0]["content"], "[Message hidden by your DM word filter]")
+        self.assertEqual(member_messages[0]["content"], "spoiler details")
+
+    def test_staff_word_filter_blocks_matching_messages(self):
+        added = self.client.post(
+            "/api/word-filters",
+            json={"word": "blocked phrase"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(added.status_code, 201)
+        response = self.client.post(
+            "/api/messages",
+            json={"content": "This has a BLOCKED   PHRASE inside"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_owner_password_can_be_reset_with_a_hidden_prompt(self):
         password = "new-owner-password"
         result = thinkbaby.app.test_cli_runner().invoke(
@@ -228,6 +285,19 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Hello there", response.data)
+
+    def test_personal_settings_can_save_accent_color(self):
+        response = self.client.post(
+            "/settings",
+            data={"theme_color": "#20c997", "csrf_token": "test-csrf-token"},
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT theme_color FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()
+        self.assertEqual(row["theme_color"], "#20c997")
 
     def test_public_registration_accepts_no_email(self):
         client = self.create_anonymous_client()
@@ -312,7 +382,7 @@ class CommunityFeaturesTest(unittest.TestCase):
     def test_channel_page_uses_image_branding_and_role_tools(self):
         response = self.client.get("/?channel=introductions")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Members &amp; roles", response.data)
+        self.assertIn(b"Owner tools", response.data)
         self.assertIn(b"THINKBABY COMMUNITY", response.data)
         image = self.client.get("/static/thinkbaby.png")
         try:

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Settings · thinkbaby</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f2edf8; background: #100e18; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 18% 0%, #482b5b, transparent 34rem), #100e18; }
+    header { height: 70px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #ffffff20; padding:0 24px; }
+    a { color:#eee5fa; text-decoration:none; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:800; }
+    .brand img { width:36px; height:36px; border-radius:14px; }
+    main { width:min(620px, calc(100% - 28px)); margin:34px auto; }
+    .card { border:1px solid #58476d; border-radius:26px; padding:24px; background:#211b2c; box-shadow:0 24px 65px #0006; }
+    h1 { margin:0 0 7px; } p { color:#b9aec8; font-size:13px; line-height:1.55; }
+    label { display:block; margin:20px 0 8px; font-size:12px; font-weight:750; }
+    input[type=color] { width:100%; height:48px; border:1px solid #514565; border-radius:16px; padding:5px; background:#171321; }
+    button { margin-top:16px; border:0; border-radius:999px; padding:11px 16px; color:#21152c; background:linear-gradient(120deg,#f0abfc,#a78bfa); font-weight:800; cursor:pointer; }
+    .notice { margin-top:14px; border-radius:14px; padding:10px 12px; font-size:12px; }
+    .success { color:#c7f9e5; background:#164333; } .error { color:#ffd0d0; background:#522b39; }
+    .back { border:1px solid #655474; border-radius:999px; padding:8px 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
+    <a class="back" href="{{ url_for('index') }}">Back to chat</a>
+  </header>
+  <main>
+    <section class="card">
+      <h1>Personal settings</h1>
+      <p>Pick an accent color for your Thinkbaby panels and profile details.</p>
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="notice {{ category }}" role="status">{{ message }}</div>
+      {% endfor %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="theme-color">Your accent color</label>
+        <input id="theme-color" type="color" name="theme_color" value="{{ user['theme_color'] }}">
+        <button type="submit">Save settings</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -127,7 +127,8 @@ def init_db():
             banner_filename TEXT NOT NULL DEFAULT '',
             custom_tag TEXT NOT NULL DEFAULT '',
             muted_until TEXT,
-            banned_at TEXT
+            banned_at TEXT,
+            theme_color TEXT NOT NULL DEFAULT '#c084fc'
         );
         CREATE TABLE IF NOT EXISTS invitations (
             id INTEGER PRIMARY KEY,
@@ -168,6 +169,19 @@ def init_db():
             created_by INTEGER NOT NULL REFERENCES users(id),
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
+        CREATE TABLE IF NOT EXISTS word_filters (
+            id INTEGER PRIMARY KEY,
+            word TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            added_by INTEGER NOT NULL REFERENCES users(id),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS dm_word_filters (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            channel_id INTEGER NOT NULL REFERENCES channels(id),
+            word TEXT NOT NULL COLLATE NOCASE,
+            UNIQUE(user_id, channel_id, word)
+        );
         CREATE TABLE IF NOT EXISTS reports (
             id INTEGER PRIMARY KEY,
             reporter_id INTEGER NOT NULL REFERENCES users(id),
@@ -181,7 +195,10 @@ def init_db():
             id INTEGER PRIMARY KEY,
             slug TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
-            topic TEXT NOT NULL DEFAULT ''
+            topic TEXT NOT NULL DEFAULT '',
+            is_staff INTEGER NOT NULL DEFAULT 0,
+            dm_user1 INTEGER REFERENCES users(id),
+            dm_user2 INTEGER REFERENCES users(id)
         );
         CREATE TABLE IF NOT EXISTS messages (
             id INTEGER PRIMARY KEY,
@@ -220,6 +237,7 @@ def init_db():
         "muted_until",
         "banned_at",
         "last_seen_at",
+        "theme_color",
     ):
         if column not in user_columns:
             default = " TEXT"
@@ -227,6 +245,8 @@ def init_db():
                 default = " TEXT NOT NULL DEFAULT ''"
             if column == "custom_tag_color":
                 default = " TEXT NOT NULL DEFAULT '#a8a8a8'"
+            if column == "theme_color":
+                default = " TEXT NOT NULL DEFAULT '#c084fc'"
             database.execute(f"ALTER TABLE users ADD COLUMN {column}{default}")
 
     shop_columns = {
@@ -245,11 +265,32 @@ def init_db():
             "ALTER TABLE messages ADD COLUMN channel_id INTEGER REFERENCES channels(id)"
         )
 
+    channel_columns = {
+        row["name"] for row in database.execute("PRAGMA table_info(channels)")
+    }
+    if "is_staff" not in channel_columns:
+        database.execute(
+            "ALTER TABLE channels ADD COLUMN is_staff INTEGER NOT NULL DEFAULT 0"
+        )
+    for column in ("dm_user1", "dm_user2"):
+        if column not in channel_columns:
+            database.execute(
+                f"ALTER TABLE channels ADD COLUMN {column} INTEGER REFERENCES users(id)"
+            )
+    database.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS channels_dm_pair_idx "
+        "ON channels(dm_user1, dm_user2) WHERE dm_user1 IS NOT NULL"
+    )
+
     for slug, name, topic in DEFAULT_CHANNELS:
         database.execute(
             "INSERT OR IGNORE INTO channels (slug, name, topic) VALUES (?, ?, ?)",
             (slug, name, topic),
         )
+    database.execute(
+        "INSERT OR IGNORE INTO channels (slug, name, topic, is_staff) "
+        "VALUES ('staff', 'Staff', 'Private staff chat.', 1)"
+    )
     general_id = database.execute(
         "SELECT id FROM channels WHERE slug = 'general'"
     ).fetchone()["id"]
@@ -550,19 +591,77 @@ def message_dict(row, viewer_id, viewer_role):
     }
 
 
+def accessible_channel(database, channel_slug, user_id, role):
+    channel = database.execute(
+        "SELECT id, slug, name, topic, is_staff, dm_user1, dm_user2 "
+        "FROM channels WHERE slug = ?",
+        (channel_slug,),
+    ).fetchone()
+    if channel is None:
+        return None
+    if channel["is_staff"] and ROLE_RANK[role] < ROLE_RANK["Trial Mod"]:
+        return None
+    if channel["dm_user1"] is not None and user_id not in {
+        channel["dm_user1"], channel["dm_user2"]
+    }:
+        return None
+    return channel
+
+
+def contains_filtered_word(content, word):
+    phrase_pattern = r"\s+".join(
+        re.escape(part) for part in word.casefold().split()
+    )
+    return re.search(
+        rf"(?<!\w){phrase_pattern}(?!\w)", content.casefold()
+    ) is not None
+
+
 @app.get("/")
 @login_required
 def index():
-    channels = get_db().execute(
-        "SELECT id, slug, name, topic FROM channels ORDER BY id"
+    database = get_db()
+    channels = database.execute(
+        """
+        SELECT id, slug, name, topic, is_staff, dm_user1, dm_user2
+        FROM channels
+        WHERE (is_staff = 0 AND dm_user1 IS NULL AND dm_user2 IS NULL)
+           OR (is_staff = 1 AND ? >= ?)
+           OR dm_user1 = ? OR dm_user2 = ?
+        ORDER BY id
+        """,
+        (
+            ROLE_RANK[g.user["role"]],
+            ROLE_RANK["Trial Mod"],
+            g.user["id"],
+            g.user["id"],
+        ),
     ).fetchall()
     channel_slug = request.args.get("channel", "general")
-    channel = next(
-        (item for item in channels if item["slug"] == channel_slug),
-        None,
+    channel = accessible_channel(
+        database, channel_slug, g.user["id"], g.user["role"]
     )
     if channel is None:
         abort(404)
+    if channel["dm_user1"] is not None:
+        other_id = (
+            channel["dm_user2"]
+            if channel["dm_user1"] == g.user["id"]
+            else channel["dm_user1"]
+        )
+        other = database.execute(
+            "SELECT username FROM users WHERE id = ?", (other_id,)
+        ).fetchone()
+        channel_name = f"DM with {other['username']}"
+    else:
+        channel_name = channel["name"]
+    text_channels = [item for item in channels if item["dm_user1"] is None]
+    dm_channels = [item for item in channels if item["dm_user1"] is not None]
+    members = database.execute(
+        "SELECT id, username FROM users WHERE id != ? AND banned_at IS NULL "
+        "ORDER BY username COLLATE NOCASE",
+        (g.user["id"],),
+    ).fetchall()
     return render_template(
         "index.html",
         user=g.user,
@@ -570,8 +669,11 @@ def index():
         role_ranks=ROLE_RANK,
         role_names=ROLE_NAMES,
         role_badges=ROLE_BADGES,
-        channels=channels,
+        channels=text_channels,
+        dm_channels=dm_channels,
+        members=members,
         channel=channel,
+        channel_name=channel_name,
     )
 
 
@@ -711,6 +813,24 @@ def profile():
         (g.user["id"],),
     ).fetchone()
     return render_template("profile.html", profile_user=profile_user, editable=True)
+
+
+@app.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    if request.method == "POST":
+        theme_color = request.form.get("theme_color", "").strip()
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}", theme_color):
+            flash("Choose a valid accent color.", "error")
+        else:
+            get_db().execute(
+                "UPDATE users SET theme_color = ? WHERE id = ?",
+                (theme_color, g.user["id"]),
+            )
+            get_db().commit()
+            flash("Your settings have been saved.", "success")
+            return redirect(url_for("settings"))
+    return render_template("settings.html", user=g.user)
 
 
 @app.get("/members/<username>")
@@ -888,12 +1008,13 @@ def proxy():
 @login_required
 def get_messages():
     channel_slug = request.args.get("channel", "general")
-    channel = get_db().execute(
-        "SELECT id FROM channels WHERE slug = ?", (channel_slug,)
-    ).fetchone()
+    database = get_db()
+    channel = accessible_channel(
+        database, channel_slug, g.user["id"], g.user["role"]
+    )
     if channel is None:
-        return jsonify(error="Channel not found."), 404
-    rows = get_db().execute(
+        return jsonify(error="Channel not found or you do not have access."), 404
+    rows = database.execute(
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
@@ -904,11 +1025,26 @@ def get_messages():
         """,
         (channel["id"],),
     ).fetchall()
-    return jsonify(
-        messages=[
-            message_dict(row, g.user["id"], g.user["role"])
-            for row in reversed(rows)
+    filtered_words = []
+    if channel["dm_user1"] is not None:
+        filtered_words = [
+            row["word"].casefold()
+            for row in database.execute(
+                "SELECT word FROM dm_word_filters WHERE user_id = ? AND channel_id = ?",
+                (g.user["id"], channel["id"]),
+            ).fetchall()
         ]
+    messages = []
+    for row in reversed(rows):
+        message = message_dict(row, g.user["id"], g.user["role"])
+        if filtered_words and any(
+            contains_filtered_word(row["content"], word) for word in filtered_words
+        ):
+            message["content"] = "[Message hidden by your DM word filter]"
+            message["filtered"] = True
+        messages.append(message)
+    return jsonify(
+        messages=messages
     )
 
 
@@ -936,11 +1072,21 @@ def send_message():
         return jsonify(error="Messages must be 1–1000 characters."), 400
 
     database = get_db()
-    channel = database.execute(
-        "SELECT id FROM channels WHERE slug = ?", (channel_slug,)
-    ).fetchone()
+    matching_filter = next(
+        (
+            row["word"]
+            for row in database.execute("SELECT word FROM word_filters").fetchall()
+            if contains_filtered_word(content, row["word"])
+        ),
+        None,
+    )
+    if matching_filter is not None:
+        return jsonify(error=f"Your message contains a filtered word: {matching_filter}."), 400
+    channel = accessible_channel(
+        database, channel_slug, g.user["id"], g.user["role"]
+    )
     if channel is None:
-        return jsonify(error="Channel not found."), 404
+        return jsonify(error="Channel not found or you do not have access."), 404
     cursor = database.execute(
         "INSERT INTO messages (user_id, channel_id, content) VALUES (?, ?, ?)",
         (g.user["id"], channel["id"], content),
@@ -957,6 +1103,136 @@ def send_message():
         (cursor.lastrowid,),
     ).fetchone()
     return jsonify(message=message_dict(row, g.user["id"], g.user["role"])), 201
+
+
+@app.post("/api/dms")
+@login_required
+def create_direct_message():
+    data = request.get_json(silent=True) or {}
+    target_id = data.get("user_id") if isinstance(data, dict) else None
+    if not isinstance(target_id, int) or isinstance(target_id, bool):
+        return jsonify(error="Choose a member to message."), 400
+    if target_id == g.user["id"]:
+        return jsonify(error="You cannot start a DM with yourself."), 400
+    target = get_db().execute(
+        "SELECT id, username FROM users WHERE id = ? AND banned_at IS NULL",
+        (target_id,),
+    ).fetchone()
+    if target is None:
+        return jsonify(error="Member not found."), 404
+    user_ids = sorted((g.user["id"], target["id"]))
+    slug = f"dm-{user_ids[0]}-{user_ids[1]}"
+    database = get_db()
+    database.execute(
+        """
+        INSERT OR IGNORE INTO channels
+            (slug, name, topic, dm_user1, dm_user2)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            slug,
+            f"{g.user['username']} & {target['username']}",
+            "Direct message",
+            user_ids[0],
+            user_ids[1],
+        ),
+    )
+    database.commit()
+    return jsonify(channel=slug, url=url_for("index", channel=slug)), 200
+
+
+@app.get("/api/dms/<channel_slug>/filters")
+@login_required
+def list_dm_filters(channel_slug):
+    channel = accessible_channel(
+        get_db(), channel_slug, g.user["id"], g.user["role"]
+    )
+    if channel is None or channel["dm_user1"] is None:
+        return jsonify(error="Direct message not found."), 404
+    words = get_db().execute(
+        "SELECT id, word FROM dm_word_filters "
+        "WHERE user_id = ? AND channel_id = ? ORDER BY word COLLATE NOCASE",
+        (g.user["id"], channel["id"]),
+    ).fetchall()
+    return jsonify(words=[dict(row) for row in words])
+
+
+@app.post("/api/dms/<channel_slug>/filters")
+@login_required
+def add_dm_filter(channel_slug):
+    channel = accessible_channel(
+        get_db(), channel_slug, g.user["id"], g.user["role"]
+    )
+    if channel is None or channel["dm_user1"] is None:
+        return jsonify(error="Direct message not found."), 404
+    data = request.get_json(silent=True) or {}
+    word = data.get("word", "") if isinstance(data, dict) else ""
+    if not isinstance(word, str) or not word.strip() or len(word.strip()) > 60:
+        return jsonify(error="Enter a filter word or phrase (1–60 characters)."), 400
+    word = word.strip()
+    try:
+        get_db().execute(
+            "INSERT INTO dm_word_filters (user_id, channel_id, word) "
+            "VALUES (?, ?, ?)",
+            (g.user["id"], channel["id"], word.casefold()),
+        )
+        get_db().commit()
+    except sqlite3.IntegrityError:
+        return jsonify(error="That word is already filtered in this DM."), 409
+    return jsonify(word=word.casefold()), 201
+
+
+@app.delete("/api/dms/<channel_slug>/filters/<int:filter_id>")
+@login_required
+def delete_dm_filter(channel_slug, filter_id):
+    channel = accessible_channel(
+        get_db(), channel_slug, g.user["id"], g.user["role"]
+    )
+    if channel is None or channel["dm_user1"] is None:
+        return jsonify(error="Direct message not found."), 404
+    get_db().execute(
+        "DELETE FROM dm_word_filters "
+        "WHERE id = ? AND user_id = ? AND channel_id = ?",
+        (filter_id, g.user["id"], channel["id"]),
+    )
+    get_db().commit()
+    return "", 204
+
+
+@app.get("/api/word-filters")
+@staff_required("Trial Mod")
+def list_word_filters():
+    rows = get_db().execute(
+        "SELECT id, word FROM word_filters ORDER BY word COLLATE NOCASE"
+    ).fetchall()
+    return jsonify(words=[dict(row) for row in rows])
+
+
+@app.post("/api/word-filters")
+@staff_required("Trial Mod")
+def add_word_filter():
+    data = request.get_json(silent=True) or {}
+    word = data.get("word", "") if isinstance(data, dict) else ""
+    if not isinstance(word, str) or not word.strip() or len(word.strip()) > 60:
+        return jsonify(error="Enter a filter word or phrase (1–60 characters)."), 400
+    word = word.strip()
+    try:
+        cursor = get_db().execute(
+            "INSERT INTO word_filters (word, added_by) VALUES (?, ?)",
+            (word.casefold(), g.user["id"]),
+        )
+        get_db().commit()
+    except sqlite3.IntegrityError:
+        return jsonify(error="That word is already filtered."), 409
+    return jsonify(id=cursor.lastrowid, word=word.casefold()), 201
+
+
+@app.delete("/api/word-filters/<int:filter_id>")
+@staff_required("Trial Mod")
+def delete_word_filter(filter_id):
+    get_db().execute("DELETE FROM word_filters WHERE id = ?", (filter_id,))
+    get_db().commit()
+    return "", 204
 
 
 @app.delete("/api/messages/<int:message_id>")
@@ -1016,10 +1292,18 @@ def get_presence():
     users = []
     for row in rows:
         item = dict(row)
+        item["role_rank"] = ROLE_RANK[row["role"]]
         item["online"] = bool(
             row["last_seen_at"] is not None and row["last_seen_at"] >= cutoff
         )
         users.append(item)
+    users.sort(
+        key=lambda item: (
+            not item["online"],
+            -item["role_rank"],
+            item["username"].casefold(),
+        )
+    )
     return jsonify(users=users)
 
 
