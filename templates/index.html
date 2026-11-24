@@ -99,6 +99,9 @@
     .message-user:hover { text-decoration: underline; }
     .message-text { width: fit-content; max-width: 100%; border: 1px solid #3c344b; border-radius: 5px 18px 18px 18px; padding: 10px 13px; color: #ece5f5; background: linear-gradient(145deg, #292238, #211d2b); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
     .message-text.removed { color: #7f8aa2; font-style: italic; }
+    .message-mentioned .message-text { border-color: #e8c879; box-shadow: 0 0 0 1px #e8c87940; }
+    .mention { border-radius: 5px; padding: 0 2px; color: #f7d98a; background: #e8c87920; font-weight: 750; text-decoration: none; }
+    .mention:hover { text-decoration: underline; }
     .message-actions { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
     .message-action { display: grid; width: 25px; height: 25px; place-items: center; border: 0; border-radius: 50%; color: #a9a0b7; background: transparent; font-size: 13px; }
     .message-action:hover { color: #fff; background: #ffffff18; }
@@ -115,6 +118,14 @@
     .command-suggestions { display:flex; flex-wrap:wrap; gap:6px; }
     .command-suggestion { border:1px solid #65537a; border-radius:999px; padding:6px 9px; color:#f1e7ff; background:#49365f; font-size:10px; }
     .command-hint { color:#c8bed5; font-size:10px; line-height:1.5; }
+    .mention-popup { display:flex; flex-wrap:wrap; gap:6px; max-height:150px; overflow-y:auto; border:1px solid #554467; border-radius:14px; margin-bottom:9px; padding:9px; background:#171321; box-shadow:0 10px 24px #0005; }
+    .mention-popup[hidden] { display:none; }
+    .mention-suggestion, .sound-toggle, .soundboard-buttons button { border:1px solid #65537a; border-radius:999px; padding:7px 10px; color:#f1e7ff; background:#49365f; font-size:10px; }
+    .sound-toggle { margin-bottom:8px; }
+    .soundboard { margin-bottom:8px; border:1px solid #514565; border-radius:12px; padding:8px 10px; color:#d5c9e2; background:#171321; font-size:11px; }
+    .soundboard summary { cursor:pointer; font-weight:750; }
+    .soundboard-buttons { display:flex; flex-wrap:wrap; gap:6px; padding-top:8px; }
+    .soundboard-note { display:block; padding-top:7px; color:#a99db8; font-size:10px; }
     .chat-form { display: flex; gap: 8px; }
     .chat-input { flex: 1; padding: 13px 17px; font-size: 13px; }
     .send-button { width: 46px; border: 0; border-radius: 50%; color: #171321; background: linear-gradient(135deg, var(--accent-strong), var(--accent)); font-weight: 900; }
@@ -328,6 +339,7 @@
         <a class="sidebar-link" href="{{ url_for('shop') }}">🛍️ &nbsp; Shop</a>
         <a class="sidebar-link" href="{{ url_for('casino') }}">🎰 &nbsp; Casino</a>
         <a class="sidebar-link" href="{{ url_for('games') }}">♟️ &nbsp; Chess &amp; Checkers</a>
+        <a class="sidebar-link" href="{{ url_for('leaderboard') }}">🏆 &nbsp; Leaderboard</a>
       </div>
       {% if role_rank >= 2 %}
       <details class="staff-panel" id="staff-panel">
@@ -368,6 +380,18 @@
         </div>
       </div>
       <div class="chat-compose">
+        <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="false">Enable sounds</button>
+        {% if role_rank >= 4 %}
+        <details class="soundboard" id="soundboard">
+          <summary>🔊 Admin meme soundboard</summary>
+          <div class="soundboard-buttons">
+            {% for sound_key, sound_name in soundboard_sounds.items() %}
+            <button type="button" data-sound-key="{{ sound_key }}">{{ sound_name }}</button>
+            {% endfor %}
+          </div>
+          <span class="soundboard-note">Plays for members in this channel who enabled sounds.</span>
+        </details>
+        {% endif %}
         {% if channel["dm_user1"] is not none %}
         <details class="dm-filter">
           <summary>Personal word filters for this DM</summary>
@@ -381,6 +405,7 @@
         {% if role_rank >= 2 %}
         <div class="command-popup" id="command-popup" role="status" aria-live="polite" hidden></div>
         {% endif %}
+        <div class="mention-popup" id="mention-popup" role="listbox" aria-label="Mention a member" hidden></div>
         <div class="reply-target" id="reply-target" hidden>
           <span id="reply-target-text"></span>
           <button class="reply-clear" id="reply-clear" type="button" aria-label="Cancel reply">×</button>
@@ -389,7 +414,7 @@
           <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="{{ 'Only the owner can post in this channel.' if not can_send_messages else 'Message #thinkbaby…' }}" aria-label="Write a message" {% if not can_send_messages %}disabled{% else %}required{% endif %}>
           <button class="send-button" type="submit" aria-label="Send message" {% if not can_send_messages %}disabled{% endif %}>↑</button>
         </form>
-        <div class="chat-hint"><span>{{ "Read-only channel · only the owner can post" if not can_send_messages else "Enter to send · /help for staff commands · 1000 chars" }}</span><span>Polling live</span></div>
+        <div class="chat-hint"><span>{{ "Read-only channel · only the owner can post" if not can_send_messages else "Enter to send · @ to tag a member · /help for staff · 1000 chars" }}</span><span>Polling live</span></div>
         <div class="error-line" id="chat-error" role="alert"></div>
       </div>
     </section>
@@ -407,6 +432,8 @@
     const roleRanks = {{ role_ranks|tojson }};
     const roleBadges = {{ role_badges|tojson }};
     const nameGradientStyles = {{ name_gradient_styles|tojson }};
+    const mentionUsernames = {{ mention_usernames|tojson }};
+    const soundboardSounds = {{ soundboard_sounds|tojson }};
     const currentUserId = {{ user["id"] }};
     const channelSlug = {{ channel["slug"]|tojson }};
     const canSendMessages = {{ can_send_messages|tojson }};
@@ -416,19 +443,132 @@
     const replyTargetText = document.getElementById("reply-target-text");
     const messageInput = document.getElementById("message-input");
     const commandPopup = document.getElementById("command-popup");
+    const mentionPopup = document.getElementById("mention-popup");
+    const soundToggle = document.getElementById("sound-toggle");
     let replyToId = null;
     let loadingMessages = false;
     let lastMessagesSnapshot = null;
     let customEmojis = null;
+    let hasLoadedMessages = false;
+    const seenMessageIds = new Set();
+    let soundEventsCursor = null;
+    let audioContext = null;
+    let soundsEnabled = localStorage.getItem("thinkbaby-sounds-enabled") === "true";
 
     function api(path, options = {}) {
       const headers = { "X-CSRF-Token": csrfToken, ...(options.headers || {}) };
       return fetch(path, { ...options, headers });
     }
 
+    function ensureAudioContext() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!audioContext) audioContext = new AudioContextClass();
+      return audioContext;
+    }
+
+    function scheduleTone(frequency, duration, waveform, startAt, endFrequency = null) {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      if (endFrequency !== null) {
+        oscillator.frequency.exponentialRampToValueAtTime(endFrequency, startAt + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.16, startAt + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration);
+    }
+
+    function playSound(soundKey) {
+      if (!soundsEnabled || !audioContext || audioContext.state !== "running") return;
+      const startAt = audioContext.currentTime + 0.02;
+      if (soundKey === "ping") {
+        scheduleTone(880, 0.14, "sine", startAt);
+        scheduleTone(1174, 0.18, "sine", startAt + 0.08);
+      } else if (soundKey === "bass_drop") {
+        scheduleTone(150, 0.58, "sawtooth", startAt, 48);
+      } else if (soundKey === "error_wobble") {
+        scheduleTone(520, 0.4, "triangle", startAt, 180);
+      } else if (soundKey === "tiny_victory") {
+        [523, 659, 784, 1047].forEach((frequency, index) => {
+          scheduleTone(frequency, 0.16, "square", startAt + index * 0.12);
+        });
+      } else if (soundKey === "record_skip") {
+        scheduleTone(720, 0.32, "sawtooth", startAt, 95);
+      }
+    }
+
+    function updateSoundToggle() {
+      soundToggle.textContent = soundsEnabled ? "Mute sounds" : "Enable sounds";
+      soundToggle.setAttribute("aria-pressed", String(soundsEnabled));
+    }
+
+    soundToggle.addEventListener("click", async () => {
+      if (soundsEnabled) {
+        soundsEnabled = false;
+      } else {
+        const context = ensureAudioContext();
+        if (!context) {
+          chatError.textContent = "This browser does not support audio playback.";
+          return;
+        }
+        try {
+          await context.resume();
+          if (context.state !== "running") throw new Error("Audio could not be enabled.");
+          soundsEnabled = true;
+          chatError.textContent = "";
+        } catch (error) {
+          chatError.textContent = error.message || "Audio could not be enabled.";
+          return;
+        }
+      }
+      localStorage.setItem("thinkbaby-sounds-enabled", String(soundsEnabled));
+      updateSoundToggle();
+    });
+    updateSoundToggle();
+    document.addEventListener("pointerdown", () => {
+      if (!soundsEnabled) return;
+      const context = ensureAudioContext();
+      if (context && context.state !== "running") {
+        context.resume().catch((error) => {
+          chatError.textContent = error.message || "Audio could not be enabled.";
+        });
+      }
+    }, { once: true });
+
+    function appendTextWithMentions(target, text) {
+      if (!mentionUsernames.length) {
+        target.append(document.createTextNode(text));
+        return;
+      }
+      const alternatives = [...mentionUsernames]
+        .sort((left, right) => right.length - left.length)
+        .map((username) => username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("|");
+      const pattern = new RegExp(`(^|[^\\w@])@(${alternatives})(?![\\w])`, "gi");
+      let cursor = 0;
+      for (const match of text.matchAll(pattern)) {
+        const mentionStart = match.index + match[1].length;
+        target.append(document.createTextNode(text.slice(cursor, mentionStart)));
+        const link = document.createElement("a");
+        link.className = "mention";
+        link.href = `/members/${encodeURIComponent(match[2])}`;
+        link.textContent = `@${match[2]}`;
+        target.append(link);
+        cursor = match.index + match[0].length;
+      }
+      target.append(document.createTextNode(text.slice(cursor)));
+    }
+
     function addMessage(message) {
       const article = document.createElement("article");
       article.className = "message";
+      if (message.mentioned_current_user) article.classList.add("message-mentioned");
       const avatar = document.createElement("span");
       avatar.className = "avatar";
       if (message.avatar_url) {
@@ -577,7 +717,7 @@
             }, { once: true });
             content.append(image);
           } else {
-            content.append(document.createTextNode(part));
+            appendTextWithMentions(content, part);
           }
         });
       } else {
@@ -612,8 +752,18 @@
           welcome.className = "welcome";
           welcome.innerHTML = '<span class="welcome-mark" aria-hidden="true">✦</span><strong>Welcome to thinkbaby</strong><span>Say hello and make yourself at home.<br>Be kind, keep it cozy.</span>';
           feed.append(welcome);
+          hasLoadedMessages = true;
           return;
         }
+        const newMentions = data.messages.filter((message) => (
+          hasLoadedMessages &&
+          !seenMessageIds.has(message.id) &&
+          message.user_id !== currentUserId &&
+          message.mentioned_current_user
+        ));
+        data.messages.forEach((message) => seenMessageIds.add(message.id));
+        if (newMentions.length) playSound("ping");
+        hasLoadedMessages = true;
         data.messages.forEach(addMessage);
       } catch (error) {
         chatError.textContent = error.message || "Chat connection interrupted. Retrying…";
@@ -621,6 +771,53 @@
         loadingMessages = false;
       }
     }
+
+    async function pollSoundboard() {
+      const cursor = soundEventsCursor === null
+        ? ""
+        : `&after=${encodeURIComponent(soundEventsCursor)}`;
+      const response = await api(
+        `/api/soundboard?channel=${encodeURIComponent(channelSlug)}${cursor}`
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Soundboard could not be refreshed.");
+      if (soundEventsCursor === null) {
+        soundEventsCursor = data.latest_event_id;
+        return;
+      }
+      data.events.forEach((event) => {
+        playSound(event.sound_key);
+        if (soundboardSounds[event.sound_key]) {
+          chatError.textContent = `${event.username} played ${soundboardSounds[event.sound_key]}.`;
+        }
+        soundEventsCursor = event.id;
+      });
+    }
+
+    document.querySelectorAll("[data-sound-key]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const response = await api("/api/soundboard", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              channel: channelSlug,
+              sound_key: button.dataset.soundKey
+            })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Sound could not be played.");
+          chatError.textContent = "";
+          if (soundEventsCursor === null) soundEventsCursor = data.event_id - 1;
+          await pollSoundboard();
+        } catch (error) {
+          chatError.textContent = error.message || "Sound could not be played.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
 
     document.getElementById("chat-form").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -638,6 +835,7 @@
           if (!response.ok) throw new Error(data.error || "Command could not be run.");
           messageInput.value = "";
           updateCommandPopup();
+          updateMentionPopup();
           chatError.textContent = data.result
             ? data.result
             : (data.commands ? `Commands: ${data.commands.join(" ")}` : "Command completed.");
@@ -657,6 +855,7 @@
         if (!response.ok) throw new Error(data.error || "Message could not be sent.");
         messageInput.value = "";
         updateCommandPopup();
+        updateMentionPopup();
         replyToId = null;
         replyTarget.hidden = true;
         replyTargetText.textContent = "";
@@ -734,6 +933,46 @@
     }
 
     if (commandPopup) messageInput.addEventListener("input", updateCommandPopup);
+
+    function updateMentionPopup() {
+      if (!canSendMessages) return;
+      const cursor = messageInput.selectionStart;
+      const beforeCursor = messageInput.value.slice(0, cursor);
+      const match = /(^|[^\w@])@([A-Za-z0-9_]*)$/.exec(beforeCursor);
+      mentionPopup.replaceChildren();
+      if (!match) {
+        mentionPopup.hidden = true;
+        return;
+      }
+      const query = match[2].toLowerCase();
+      const suggestions = mentionUsernames
+        .filter((username) => username.toLowerCase().startsWith(query))
+        .slice(0, 8);
+      suggestions.forEach((username) => {
+        const option = document.createElement("button");
+        option.className = "mention-suggestion";
+        option.type = "button";
+        option.setAttribute("role", "option");
+        option.textContent = `@${username}`;
+        option.addEventListener("mousedown", (event) => event.preventDefault());
+        option.addEventListener("click", () => {
+          const start = cursor - match[0].length + match[1].length;
+          messageInput.value = (
+            messageInput.value.slice(0, start) +
+            `@${username} ` +
+            messageInput.value.slice(cursor)
+          );
+          const nextCursor = start + username.length + 2;
+          messageInput.setSelectionRange(nextCursor, nextCursor);
+          messageInput.focus();
+          mentionPopup.hidden = true;
+        });
+        mentionPopup.append(option);
+      });
+      mentionPopup.hidden = suggestions.length === 0;
+    }
+
+    messageInput.addEventListener("input", updateMentionPopup);
 
     {% if role_rank >= 2 %}
     const staffError = document.getElementById("staff-error");
@@ -1165,11 +1404,24 @@
 
     refreshPresence();
     loadMessages();
+    pollSoundboard().catch((error) => {
+      chatError.textContent = error.message || "Soundboard could not be refreshed.";
+    });
     window.setInterval(() => { if (!document.hidden) loadMessages(); }, 5000);
+    window.setInterval(() => {
+      if (!document.hidden) {
+        pollSoundboard().catch((error) => {
+          chatError.textContent = error.message || "Soundboard could not be refreshed.";
+        });
+      }
+    }, 3000);
     window.setInterval(() => { if (!document.hidden) refreshPresence(); }, 10000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         loadMessages();
+        pollSoundboard().catch((error) => {
+          chatError.textContent = error.message || "Soundboard could not be refreshed.";
+        });
         refreshPresence();
       }
     });

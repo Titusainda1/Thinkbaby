@@ -61,7 +61,10 @@
 <body>
   <header>
     <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <a class="wallet" href="{{ url_for('shop') }}">🪙 <strong>{{ coins }}</strong></a>
+    <div style="display:flex;align-items:center;gap:12px">
+      <a href="{{ url_for('leaderboard') }}">🏆 Leaderboard</a>
+      <a class="wallet" href="{{ url_for('shop') }}">🪙 <strong>{{ coins }}</strong></a>
+    </div>
   </header>
   <main>
     <h1>♟️ Chess &amp; Checkers</h1>

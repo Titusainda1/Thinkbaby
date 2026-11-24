@@ -102,6 +102,12 @@ ROLE_BADGES = {
     "Admin": "⭐",
     "Owner": "👑",
 }
+SOUNDBOARD_SOUNDS = {
+    "bass_drop": "Bass Drop",
+    "error_wobble": "Error Wobble",
+    "tiny_victory": "Tiny Victory",
+    "record_skip": "Record Skip",
+}
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{3,24}$")
 EMAIL_PATTERN = re.compile(
     r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
@@ -258,7 +264,12 @@ def init_db():
             coins INTEGER NOT NULL DEFAULT 0,
             last_coin_reward_at TEXT,
             profile_background TEXT NOT NULL DEFAULT '',
-            name_gradient TEXT NOT NULL DEFAULT ''
+            name_gradient TEXT NOT NULL DEFAULT '',
+            xp INTEGER NOT NULL DEFAULT 0,
+            chess_wins INTEGER NOT NULL DEFAULT 0,
+            checkers_wins INTEGER NOT NULL DEFAULT 0,
+            chess_elo INTEGER NOT NULL DEFAULT 500,
+            checkers_elo INTEGER NOT NULL DEFAULT 500
         );
         CREATE TABLE IF NOT EXISTS invitations (
             id INTEGER PRIMARY KEY,
@@ -364,6 +375,14 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
+        CREATE TABLE IF NOT EXISTS soundboard_events (
+            id INTEGER PRIMARY KEY,
+            channel_id INTEGER NOT NULL REFERENCES channels(id),
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            sound_key TEXT NOT NULL CHECK (sound_key IN
+                ('bass_drop', 'error_wobble', 'tiny_victory', 'record_skip')),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
         CREATE TABLE IF NOT EXISTS blackjack_hands (
             id INTEGER PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id),
@@ -417,6 +436,11 @@ def init_db():
         "last_coin_reward_at",
         "profile_background",
         "name_gradient",
+        "xp",
+        "chess_wins",
+        "checkers_wins",
+        "chess_elo",
+        "checkers_elo",
     ):
         if column not in user_columns:
             default = " TEXT"
@@ -430,6 +454,10 @@ def init_db():
                 default = " TEXT NOT NULL DEFAULT '#c084fc'"
             if column == "coins":
                 default = " INTEGER NOT NULL DEFAULT 0"
+            if column in {"xp", "chess_wins", "checkers_wins"}:
+                default = " INTEGER NOT NULL DEFAULT 0"
+            if column in {"chess_elo", "checkers_elo"}:
+                default = " INTEGER NOT NULL DEFAULT 500"
             database.execute(f"ALTER TABLE users ADD COLUMN {column}{default}")
 
     shop_columns = {
@@ -552,6 +580,48 @@ def init_db():
         database.execute(
             "INSERT INTO app_migrations (name) VALUES ('shop_prices_2000_5000_v1')"
         )
+    stats_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'game_and_xp_stats_backfill_v1'"
+    ).fetchone()
+    if stats_migration is None:
+        database.execute(
+            """
+            UPDATE users
+            SET chess_wins = (
+                    SELECT COUNT(*) FROM game_challenges
+                    WHERE winner_id = users.id AND game = 'chess'
+                      AND status = 'completed'
+                ),
+                checkers_wins = (
+                    SELECT COUNT(*) FROM game_challenges
+                    WHERE winner_id = users.id AND game = 'checkers'
+                      AND status = 'completed'
+                ),
+                xp = xp
+                    + 10 * (SELECT COUNT(*) FROM messages WHERE user_id = users.id)
+                    + 50 * (
+                        SELECT COUNT(*) FROM game_challenges
+                        WHERE winner_id = users.id AND status = 'completed'
+                    )
+            """
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) "
+            "VALUES ('game_and_xp_stats_backfill_v1')"
+        )
+    owner_coin_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'configured_owners_coin_balance_10000_v1'"
+    ).fetchone()
+    if owner_coin_migration is None:
+        database.execute(
+            "UPDATE users SET coins = 10000 "
+            "WHERE username COLLATE NOCASE IN (?, ?)",
+            OWNER_USERNAMES,
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) "
+            "VALUES ('configured_owners_coin_balance_10000_v1')"
+        )
     database.executemany(
         """
         INSERT OR IGNORE INTO shop_items
@@ -564,6 +634,17 @@ def init_db():
     database.execute(
         "CREATE INDEX IF NOT EXISTS messages_channel_created_idx "
         "ON messages(channel_id, id)"
+    )
+    database.execute(
+        "CREATE INDEX IF NOT EXISTS soundboard_channel_event_idx "
+        "ON soundboard_events(channel_id, id)"
+    )
+    database.execute(
+        "CREATE INDEX IF NOT EXISTS messages_user_id_idx ON messages(user_id)"
+    )
+    database.execute(
+        "CREATE INDEX IF NOT EXISTS game_challenges_winner_idx "
+        "ON game_challenges(winner_id, game, status)"
     )
     emoji_migration = database.execute(
         "SELECT 1 FROM app_migrations "
@@ -871,6 +952,8 @@ def message_dict(row, viewer_id, viewer_role):
             )
         ),
         "content": row["content"],
+        "mentions": [],
+        "mentioned_current_user": False,
         "created_at": row["created_at"],
         "deleted": row["deleted_at"] is not None,
         "reply_to": (
@@ -898,6 +981,77 @@ def message_dict(row, viewer_id, viewer_role):
             )
         ),
     }
+
+
+def build_mention_pattern(usernames):
+    if not usernames:
+        return None
+    alternatives = "|".join(
+        re.escape(username)
+        for username in sorted(usernames, key=len, reverse=True)
+    )
+    return re.compile(rf"(?<![\w@])@({alternatives})(?!\w)", re.IGNORECASE)
+
+
+def active_mention_usernames(database):
+    return [
+        row["username"]
+        for row in database.execute(
+            "SELECT username FROM users WHERE banned_at IS NULL "
+            "ORDER BY username COLLATE NOCASE"
+        ).fetchall()
+    ]
+
+
+def annotate_message_mentions(message, pattern, current_username, usernames):
+    if pattern is None or message["deleted"]:
+        return
+    canonical_names = {username.casefold(): username for username in usernames}
+    message["mentions"] = list(dict.fromkeys(
+        canonical_names[match.group(1).casefold()]
+        for match in pattern.finditer(message["content"])
+    ))
+    message["mentioned_current_user"] = any(
+        username.casefold() == current_username.casefold()
+        for username in message["mentions"]
+    )
+
+
+def level_for_xp(total_xp):
+    level = 1
+    remaining_xp = total_xp
+    while remaining_xp >= level * 100:
+        remaining_xp -= level * 100
+        level += 1
+    return level
+
+
+def award_game_win(database, game, winner_id, loser_id):
+    rating_column, wins_column = {
+        "chess": ("chess_elo", "chess_wins"),
+        "checkers": ("checkers_elo", "checkers_wins"),
+    }[game]
+    ratings = {
+        row["id"]: row[rating_column]
+        for row in database.execute(
+            f"SELECT id, {rating_column} FROM users WHERE id IN (?, ?)",
+            (winner_id, loser_id),
+        ).fetchall()
+    }
+    winner_rating = ratings[winner_id]
+    loser_rating = ratings[loser_id]
+    expected_score = 1 / (1 + 10 ** ((loser_rating - winner_rating) / 400))
+    rating_change = max(1, round(32 * (1 - expected_score)))
+    database.execute(
+        f"UPDATE users SET {wins_column} = {wins_column} + 1, "
+        f"{rating_column} = {rating_column} + ?, xp = xp + 50 WHERE id = ?",
+        (rating_change, winner_id),
+    )
+    database.execute(
+        f"UPDATE users SET {rating_column} = MAX(0, {rating_column} - ?) "
+        "WHERE id = ?",
+        (rating_change, loser_id),
+    )
 
 
 def accessible_channel(database, channel_slug, user_id, role):
@@ -978,6 +1132,7 @@ def index():
         "ORDER BY username COLLATE NOCASE",
         (g.user["id"],),
     ).fetchall()
+    mention_usernames = active_mention_usernames(database)
     return render_template(
         "index.html",
         user=g.user,
@@ -994,6 +1149,8 @@ def index():
         channels=text_channels,
         dm_channels=dm_channels,
         members=members,
+        mention_usernames=mention_usernames,
+        soundboard_sounds=SOUNDBOARD_SOUNDS,
         channel=channel,
         channel_name=channel_name,
         can_send_messages=not channel["read_only"] or g.user["role"] == "Owner",
@@ -1089,6 +1246,36 @@ def games():
     ).fetchall()
     return render_template(
         "games.html", user=g.user, members=members, coins=g.user["coins"]
+    )
+
+
+@app.get("/leaderboard")
+@login_required
+def leaderboard():
+    rows = get_db().execute(
+        """
+        SELECT users.id, users.username, users.chess_wins, users.chess_elo,
+               users.checkers_wins, users.checkers_elo, users.xp,
+               COUNT(messages.id) AS messages_sent
+        FROM users
+        LEFT JOIN messages ON messages.user_id = users.id
+        WHERE users.banned_at IS NULL
+        GROUP BY users.id
+        ORDER BY (users.chess_wins + users.checkers_wins) DESC,
+                 (users.chess_elo + users.checkers_elo) DESC,
+                 users.xp DESC, messages_sent DESC, users.username COLLATE NOCASE
+        """
+    ).fetchall()
+    entries = []
+    for row in rows:
+        entry = dict(row)
+        entry["level"] = level_for_xp(entry["xp"])
+        entries.append(entry)
+    return render_template(
+        "leaderboard.html",
+        leaderboard=entries,
+        user=g.user,
+        coins=g.user["coins"],
     )
 
 
@@ -1810,6 +1997,13 @@ def make_game_move(challenge_id):
             challenge_id,
         ),
     )
+    if winner_id is not None:
+        loser_id = (
+            challenge["challenged_id"]
+            if winner_id == challenge["challenger_id"]
+            else challenge["challenger_id"]
+        )
+        award_game_win(database, challenge["game"], winner_id, loser_id)
     database.commit()
     return jsonify(challenge=_challenge_payload(_get_challenge(database, challenge_id)))
 
@@ -2100,6 +2294,8 @@ def get_messages():
             ).fetchall()
         ]
     messages = []
+    mention_usernames = active_mention_usernames(database)
+    mention_pattern = build_mention_pattern(mention_usernames)
     for row in reversed(rows):
         message = message_dict(row, g.user["id"], g.user["role"])
         if filtered_words and any(
@@ -2116,6 +2312,9 @@ def get_messages():
             )
         ):
             message["reply_to"]["content"] = "[Message hidden by your DM word filter]"
+        annotate_message_mentions(
+            message, mention_pattern, g.user["username"], mention_usernames
+        )
         messages.append(message)
     return jsonify(
         messages=messages
@@ -2178,6 +2377,9 @@ def send_message():
         "VALUES (?, ?, ?, ?)",
         (g.user["id"], channel["id"], content, reply_to_id),
     )
+    database.execute(
+        "UPDATE users SET xp = xp + 10 WHERE id = ?", (g.user["id"],)
+    )
     reward = database.execute(
         """
         UPDATE users
@@ -2215,11 +2417,89 @@ def send_message():
         """,
         (cursor.lastrowid,),
     ).fetchone()
+    message = message_dict(row, g.user["id"], g.user["role"])
+    mention_usernames = active_mention_usernames(database)
+    annotate_message_mentions(
+        message,
+        build_mention_pattern(mention_usernames),
+        g.user["username"],
+        mention_usernames,
+    )
     return jsonify(
-        message=message_dict(row, g.user["id"], g.user["role"]),
+        message=message,
         coins=coins,
         coins_earned=reward.rowcount == 1,
     ), 201
+
+
+@app.get("/api/soundboard")
+@login_required
+def get_soundboard_events():
+    channel_slug = request.args.get("channel", "general")
+    channel = accessible_channel(
+        get_db(), channel_slug, g.user["id"], g.user["role"]
+    )
+    if channel is None:
+        return jsonify(error="Channel not found or you do not have access."), 404
+    raw_after = request.args.get("after")
+    if raw_after is None:
+        events = []
+    else:
+        try:
+            after_id = int(raw_after)
+        except ValueError:
+            return jsonify(error="Choose a valid soundboard event cursor."), 400
+        if after_id < 0:
+            return jsonify(error="Choose a valid soundboard event cursor."), 400
+        events = [
+            dict(row)
+            for row in get_db().execute(
+                """
+                SELECT soundboard_events.id, soundboard_events.user_id,
+                       users.username, soundboard_events.sound_key
+                FROM soundboard_events
+                JOIN users ON users.id = soundboard_events.user_id
+                WHERE soundboard_events.channel_id = ?
+                  AND soundboard_events.id > ?
+                ORDER BY soundboard_events.id LIMIT 50
+                """,
+                (channel["id"], after_id),
+            ).fetchall()
+        ]
+    latest_event_id = get_db().execute(
+        "SELECT COALESCE(MAX(id), 0) FROM soundboard_events WHERE channel_id = ?",
+        (channel["id"],),
+    ).fetchone()[0]
+    return jsonify(events=events, latest_event_id=latest_event_id)
+
+
+@app.post("/api/soundboard")
+@staff_required("Admin")
+def play_soundboard_sound():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(error="Choose a sound and channel."), 400
+    channel_slug = data.get("channel", "general")
+    sound_key = data.get("sound_key")
+    if not isinstance(channel_slug, str):
+        return jsonify(error="Choose a valid channel."), 400
+    if not isinstance(sound_key, str) or sound_key not in SOUNDBOARD_SOUNDS:
+        return jsonify(error="Choose a valid soundboard sound."), 400
+    database = get_db()
+    channel = accessible_channel(
+        database, channel_slug, g.user["id"], g.user["role"]
+    )
+    if channel is None:
+        return jsonify(error="Channel not found or you do not have access."), 404
+    if channel["read_only"] and g.user["role"] != "Owner":
+        return jsonify(error="This channel is read-only."), 403
+    cursor = database.execute(
+        "INSERT INTO soundboard_events (channel_id, user_id, sound_key) "
+        "VALUES (?, ?, ?)",
+        (channel["id"], g.user["id"], sound_key),
+    )
+    database.commit()
+    return jsonify(event_id=cursor.lastrowid), 201
 
 
 @app.post("/api/dms")
@@ -2963,7 +3243,7 @@ def init_owners():
         )
         if len(password) < 12:
             raise click.ClickException("Owner passwords must be at least 12 characters.")
-        accounts.append((username, generate_password_hash(password), "Owner", 1000))
+        accounts.append((username, generate_password_hash(password), "Owner", 10000))
 
     try:
         database.execute("BEGIN IMMEDIATE")

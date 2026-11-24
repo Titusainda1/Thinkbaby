@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import os
 import sqlite3
 import tempfile
@@ -219,10 +220,246 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         with thinkbaby.app.app_context():
-            coins = thinkbaby.get_db().execute(
-                "SELECT coins FROM users WHERE username = 'NewMember'"
-            ).fetchone()["coins"]
-        self.assertEqual(coins, 1000)
+            account = thinkbaby.get_db().execute(
+                "SELECT coins, xp, chess_elo, checkers_elo FROM users "
+                "WHERE username = 'NewMember'"
+            ).fetchone()
+        self.assertEqual(tuple(account), (1000, 0, 500, 500))
+
+    def test_existing_messages_and_game_wins_seed_stats_once(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            channel_id = database.execute(
+                "SELECT id FROM channels WHERE slug = 'general'"
+            ).fetchone()["id"]
+            database.executemany(
+                "INSERT INTO messages (user_id, channel_id, content) VALUES (?, ?, ?)",
+                [
+                    (self.member_id, channel_id, "legacy message one"),
+                    (self.member_id, channel_id, "legacy message two"),
+                ],
+            )
+            database.execute(
+                "INSERT INTO game_challenges "
+                "(challenger_id, challenged_id, game, status, winner_id) "
+                "VALUES (?, ?, 'chess', 'completed', ?)",
+                (self.owner_id, self.member_id, self.member_id),
+            )
+            database.execute(
+                "DELETE FROM app_migrations "
+                "WHERE name = 'game_and_xp_stats_backfill_v1'"
+            )
+            database.commit()
+
+            thinkbaby.init_db()
+            member = database.execute(
+                "SELECT chess_wins, checkers_wins, xp FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+            thinkbaby.init_db()
+            later_xp = database.execute(
+                "SELECT xp FROM users WHERE id = ?", (self.member_id,)
+            ).fetchone()["xp"]
+
+        self.assertEqual(tuple(member), (1, 0, 70))
+        self.assertEqual(later_xp, 70)
+
+    def test_configured_owners_receive_10000_coins_once(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            tungtung_id = database.execute(
+                "INSERT INTO users (username, password_hash, role, coins) "
+                "VALUES (?, ?, 'Owner', 18)",
+                ("TungTung", generate_password_hash("test-password")),
+            ).lastrowid
+            database.execute(
+                "UPDATE users SET coins = 12 WHERE id = ?", (self.owner_id,)
+            )
+            database.execute(
+                "UPDATE users SET coins = 22 WHERE id = ?", (self.member_id,)
+            )
+            database.execute(
+                "DELETE FROM app_migrations "
+                "WHERE name = 'configured_owners_coin_balance_10000_v1'"
+            )
+            database.commit()
+
+            thinkbaby.init_db()
+            first_balances = database.execute(
+                "SELECT id, coins FROM users WHERE id IN (?, ?, ?)",
+                (self.owner_id, tungtung_id, self.member_id),
+            ).fetchall()
+            database.execute(
+                "UPDATE users SET coins = 12000 WHERE id = ?", (self.owner_id,)
+            )
+            database.execute(
+                "UPDATE users SET coins = 13000 WHERE id = ?", (tungtung_id,)
+            )
+            database.commit()
+            thinkbaby.init_db()
+            later_balances = database.execute(
+                "SELECT id, coins FROM users WHERE id IN (?, ?, ?)",
+                (self.owner_id, tungtung_id, self.member_id),
+            ).fetchall()
+
+        self.assertEqual(
+            {row["id"]: row["coins"] for row in first_balances},
+            {self.owner_id: 10000, tungtung_id: 10000, self.member_id: 22},
+        )
+        self.assertEqual(
+            {row["id"]: row["coins"] for row in later_balances},
+            {self.owner_id: 12000, tungtung_id: 13000, self.member_id: 22},
+        )
+
+    def test_mentions_are_detected_and_message_xp_is_awarded(self):
+        sent = self.client.post(
+            "/api/messages",
+            json={"content": "Hello @MemberOne"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        email = self.client.post(
+            "/api/messages",
+            json={"content": "Email owner@MemberOne"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(sent.status_code, 201)
+        self.assertEqual(email.status_code, 201)
+        member = self.create_member_client()
+        messages = member.get("/api/messages?channel=general").get_json()["messages"]
+        mention = next(
+            message for message in messages
+            if message["id"] == sent.get_json()["message"]["id"]
+        )
+        email_only = next(
+            message for message in messages
+            if message["id"] == email.get_json()["message"]["id"]
+        )
+        self.assertEqual(mention["mentions"], ["MemberOne"])
+        self.assertTrue(mention["mentioned_current_user"])
+        self.assertEqual(email_only["mentions"], [])
+        self.assertFalse(email_only["mentioned_current_user"])
+        with thinkbaby.app.app_context():
+            owner_xp = thinkbaby.get_db().execute(
+                "SELECT xp FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()["xp"]
+        self.assertEqual(owner_xp, 20)
+
+    def test_admin_soundboard_is_channel_scoped_and_restricted(self):
+        member = self.create_member_client()
+        denied = member.post(
+            "/api/soundboard",
+            json={"channel": "general", "sound_key": "bass_drop"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        played = self.client.post(
+            "/api/soundboard",
+            json={"channel": "general", "sound_key": "bass_drop"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        events = member.get("/api/soundboard?channel=general&after=0")
+        other_channel_events = member.get("/api/soundboard?channel=ideas&after=0")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(played.status_code, 201)
+        self.assertEqual(events.status_code, 200)
+        self.assertEqual(events.get_json()["events"][0]["sound_key"], "bass_drop")
+        self.assertEqual(other_channel_events.get_json()["events"], [])
+        invalid = self.client.post(
+            "/api/soundboard",
+            json={"channel": "general", "sound_key": "unknown"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn(b"Enable sounds", member.get("/").data)
+        self.assertNotIn(b"Admin meme soundboard", member.get("/").data)
+        self.assertIn(b"Admin meme soundboard", self.client.get("/").data)
+
+    def test_chess_and_checkers_wins_update_separate_ratings_and_leaderboard(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            owner = database.execute(
+                "SELECT chess_elo, checkers_elo FROM users WHERE id = ?",
+                (self.owner_id,),
+            ).fetchone()
+            member = database.execute(
+                "SELECT chess_elo, checkers_elo FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+            self.assertEqual(tuple(owner), (500, 500))
+            self.assertEqual(tuple(member), (500, 500))
+            chess_state = {
+                "game": "chess",
+                "turn": "white",
+                "white_id": self.owner_id,
+                "black_id": self.member_id,
+                "board": [[None for _ in range(8)] for _ in range(8)],
+            }
+            chess_state["board"][1][0] = "wR"
+            chess_state["board"][0][0] = "bK"
+            checkers_state = {
+                "game": "checkers",
+                "turn": "white",
+                "white_id": self.owner_id,
+                "black_id": self.member_id,
+                "board": [[None for _ in range(8)] for _ in range(8)],
+            }
+            checkers_state["board"][5][0] = "w"
+            checkers_state["board"][4][1] = "b"
+            chess_id = database.execute(
+                "INSERT INTO game_challenges "
+                "(challenger_id, challenged_id, game, status, board_state, turn_user_id) "
+                "VALUES (?, ?, 'chess', 'active', ?, ?)",
+                (
+                    self.owner_id,
+                    self.member_id,
+                    json.dumps(chess_state),
+                    self.owner_id,
+                ),
+            ).lastrowid
+            checkers_id = database.execute(
+                "INSERT INTO game_challenges "
+                "(challenger_id, challenged_id, game, status, board_state, turn_user_id) "
+                "VALUES (?, ?, 'checkers', 'active', ?, ?)",
+                (
+                    self.owner_id,
+                    self.member_id,
+                    json.dumps(checkers_state),
+                    self.owner_id,
+                ),
+            ).lastrowid
+            database.commit()
+
+        chess_win = self.client.post(
+            f"/api/games/challenges/{chess_id}/move",
+            json={"from_row": 1, "from_col": 0, "to_row": 0, "to_col": 0},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        checkers_win = self.client.post(
+            f"/api/games/challenges/{checkers_id}/move",
+            json={"from_row": 5, "from_col": 0, "to_row": 3, "to_col": 2},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(chess_win.status_code, 200)
+        self.assertEqual(checkers_win.status_code, 200)
+        with thinkbaby.app.app_context():
+            owner = thinkbaby.get_db().execute(
+                "SELECT chess_wins, chess_elo, checkers_wins, checkers_elo, xp "
+                "FROM users WHERE id = ?",
+                (self.owner_id,),
+            ).fetchone()
+            member = thinkbaby.get_db().execute(
+                "SELECT chess_elo, checkers_elo FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+        self.assertEqual(tuple(owner), (1, 516, 1, 516, 100))
+        self.assertEqual(tuple(member), (484, 484))
+        self.assertEqual(thinkbaby.level_for_xp(99), 1)
+        self.assertEqual(thinkbaby.level_for_xp(100), 2)
+        self.assertEqual(thinkbaby.level_for_xp(300), 3)
+        leaderboard = self.client.get("/leaderboard")
+        self.assertEqual(leaderboard.status_code, 200)
+        self.assertIn(b"Chess ELO", leaderboard.data)
+        self.assertIn(b"Checkers wins", leaderboard.data)
+        self.assertIn(b"Messages sent", leaderboard.data)
 
     def test_owner_can_update_member_role(self):
         response = self.client.post(

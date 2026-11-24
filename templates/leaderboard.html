@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leaderboard · thinkbaby</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f2f2ef; background:#100e18; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:radial-gradient(circle at 15% 0%,#593568,transparent 34rem),#100e18; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 24px; border-bottom:1px solid #ffffff20; background:#171321; }
+    a { color:#eee; text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    .wallet { border:1px solid #77618b; border-radius:999px; padding:8px 13px; color:#f1ddff; white-space:nowrap; }
+    main { width:min(1250px,calc(100% - 28px)); margin:32px auto; }
+    h1 { margin:0 0 6px; }
+    .muted { color:#b7aec8; }
+    .table-wrap { overflow-x:auto; margin-top:20px; border:1px solid #594d6e; border-radius:16px; background:#1b1725; }
+    table { width:100%; min-width:900px; border-collapse:collapse; text-align:left; }
+    th, td { padding:12px 14px; border-bottom:1px solid #ffffff13; white-space:nowrap; }
+    th { color:#cbbbe0; background:#ffffff08; font-size:11px; letter-spacing:.04em; }
+    td { color:#eee; font-size:13px; }
+    tbody tr:last-child td { border-bottom:0; }
+    .rank { color:#d5b9ff; font-weight:800; }
+    .empty { border:1px dashed #514565; border-radius:16px; padding:22px; color:#b7aec8; text-align:center; }
+    .nav { display:flex; flex-wrap:wrap; gap:14px; margin-top:18px; color:#d6c6e8; font-size:13px; }
+    @media(max-width:600px) {
+      header { padding:12px 14px; }
+      main { margin:22px auto; }
+      th, td { padding:10px; }
+    }
+    @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="{{ url_for('index') }}">← Thinkbaby</a>
+    <a class="wallet" href="{{ url_for('shop') }}">🪙 <strong>{{ coins }}</strong></a>
+  </header>
+  <main>
+    <h1>🏆 Chess, Checkers &amp; Community Leaderboard</h1>
+    <p class="muted">Game wins rank first. Each rating starts at 500. Messages earn 10 XP, game wins earn 50 XP, and the next level costs 100 × your current level XP.</p>
+    {% if leaderboard %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Player</th>
+            <th>Chess wins</th>
+            <th>Chess ELO</th>
+            <th>Checkers wins</th>
+            <th>Checkers ELO</th>
+            <th>Level</th>
+            <th>XP</th>
+            <th>Messages sent</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in leaderboard %}
+          <tr>
+            <td class="rank">{{ loop.index }}</td>
+            <td><a href="{{ url_for('member_profile', username=entry['username']) }}">{{ entry["username"] }}</a></td>
+            <td>{{ entry["chess_wins"] }}</td>
+            <td>{{ entry["chess_elo"] }}</td>
+            <td>{{ entry["checkers_wins"] }}</td>
+            <td>{{ entry["checkers_elo"] }}</td>
+            <td>{{ entry["level"] }}</td>
+            <td>{{ entry["xp"] }}</td>
+            <td>{{ entry["messages_sent"] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">No players to rank yet.</div>
+    {% endif %}
+    <nav class="nav" aria-label="Leaderboard navigation">
+      <a href="{{ url_for('games') }}">Chess &amp; Checkers</a>
+      <a href="{{ url_for('shop') }}">Shop</a>
+    </nav>
+  </main>
+</body>
+</html>
