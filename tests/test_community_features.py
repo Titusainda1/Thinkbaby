@@ -356,10 +356,16 @@ class CommunityFeaturesTest(unittest.TestCase):
             json={"channel": "general", "sound_key": "bass_drop"},
             headers={"X-CSRF-Token": "test-csrf-token"},
         )
+        mp3_played = self.client.post(
+            "/api/soundboard",
+            json={"channel": "general", "sound_key": "la_peace"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
         events = member.get("/api/soundboard?channel=general&after=0")
         other_channel_events = member.get("/api/soundboard?channel=ideas&after=0")
         self.assertEqual(denied.status_code, 403)
         self.assertEqual(played.status_code, 201)
+        self.assertEqual(mp3_played.status_code, 201)
         self.assertEqual(events.status_code, 200)
         self.assertEqual(events.get_json()["events"][0]["sound_key"], "bass_drop")
         self.assertEqual(other_channel_events.get_json()["events"], [])
@@ -369,9 +375,119 @@ class CommunityFeaturesTest(unittest.TestCase):
             headers={"X-CSRF-Token": "test-csrf-token"},
         )
         self.assertEqual(invalid.status_code, 400)
-        self.assertIn(b"Enable sounds", member.get("/").data)
+        self.assertIn(b"Sound is required", member.get("/").data)
+        self.assertIn(b"Enable audio and continue", member.get("/").data)
         self.assertNotIn(b"Admin meme soundboard", member.get("/").data)
         self.assertIn(b"Admin meme soundboard", self.client.get("/").data)
+
+    def test_soundboard_cooldown_is_global_and_titus_is_exempt(self):
+        with thinkbaby.app.app_context():
+            admin_id = thinkbaby.get_db().execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                ("AdminOne", generate_password_hash("test-password"), "Admin"),
+            ).lastrowid
+            thinkbaby.get_db().commit()
+        admin = thinkbaby.app.test_client()
+        with admin.session_transaction() as session:
+            session["user_id"] = admin_id
+            session["_csrf_token"] = "admin-csrf-token"
+
+        first_sound = admin.post(
+            "/api/soundboard",
+            json={"channel": "general", "sound_key": "bass_drop"},
+            headers={"X-CSRF-Token": "admin-csrf-token"},
+        )
+        titus_sound = self.client.post(
+            "/api/soundboard",
+            json={"channel": "general", "sound_key": "tiny_victory"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        blocked_sound = admin.post(
+            "/api/soundboard",
+            json={"channel": "ideas", "sound_key": "record_skip"},
+            headers={"X-CSRF-Token": "admin-csrf-token"},
+        )
+        self.assertEqual(first_sound.status_code, 201)
+        self.assertEqual(titus_sound.status_code, 201)
+        self.assertEqual(blocked_sound.status_code, 429)
+        self.assertGreater(blocked_sound.get_json()["retry_after"], 0)
+
+        with thinkbaby.app.app_context():
+            thinkbaby.get_db().execute(
+                "UPDATE soundboard_events SET created_at = "
+                "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-61 seconds') "
+                "WHERE id = (SELECT MAX(id) FROM soundboard_events)"
+            )
+            thinkbaby.get_db().commit()
+        after_cooldown = admin.post(
+            "/api/soundboard",
+            json={"channel": "ideas", "sound_key": "record_skip"},
+            headers={"X-CSRF-Token": "admin-csrf-token"},
+        )
+        self.assertEqual(after_cooldown.status_code, 201)
+
+    def test_soundboard_migration_preserves_old_events_and_accepts_mp3_keys(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            channel_id = database.execute(
+                "SELECT id FROM channels WHERE slug = 'general'"
+            ).fetchone()["id"]
+            original_event_id = database.execute(
+                "INSERT INTO soundboard_events (channel_id, user_id, sound_key) "
+                "VALUES (?, ?, 'bass_drop')",
+                (channel_id, self.owner_id),
+            ).lastrowid
+            database.commit()
+            database.execute("DROP INDEX IF EXISTS soundboard_channel_event_idx")
+            database.execute(
+                "ALTER TABLE soundboard_events RENAME TO soundboard_events_current"
+            )
+            database.execute(
+                """
+                CREATE TABLE soundboard_events (
+                    id INTEGER PRIMARY KEY,
+                    channel_id INTEGER NOT NULL REFERENCES channels(id),
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    sound_key TEXT NOT NULL CHECK (sound_key IN
+                        ('bass_drop', 'error_wobble', 'tiny_victory', 'record_skip')),
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                )
+                """
+            )
+            database.execute(
+                "INSERT INTO soundboard_events "
+                "SELECT * FROM soundboard_events_current"
+            )
+            database.execute("DROP TABLE soundboard_events_current")
+            database.execute(
+                "DELETE FROM app_migrations WHERE name = 'mp3_soundboard_sounds_v1'"
+            )
+            database.commit()
+
+            thinkbaby.init_db()
+
+            preserved_event = database.execute(
+                "SELECT id, sound_key FROM soundboard_events WHERE id = ?",
+                (original_event_id,),
+            ).fetchone()
+            self.assertEqual(preserved_event["sound_key"], "bass_drop")
+
+        mp3_played = self.client.post(
+            "/api/soundboard",
+            json={"channel": "general", "sound_key": "la_peace"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(mp3_played.status_code, 201)
+
+    def test_soundboard_mp3_assets_are_available_and_required_gate_is_rendered(self):
+        page = self.client.get("/")
+        self.assertIn(b'id="audio-gate"', page.data)
+        self.assertIn(b"no in-app mute control", page.data)
+        for filename in thinkbaby.SOUNDBOARD_AUDIO_FILES.values():
+            response = self.client.get(f"/static/{filename}")
+            self.assertEqual(response.status_code, 200, filename)
+            self.assertEqual(response.mimetype, "audio/mpeg", filename)
+            response.close()
 
     def test_chess_and_checkers_wins_update_separate_ratings_and_leaderboard(self):
         with thinkbaby.app.app_context():

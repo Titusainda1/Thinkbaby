@@ -120,12 +120,19 @@
     .command-hint { color:#c8bed5; font-size:10px; line-height:1.5; }
     .mention-popup { display:flex; flex-wrap:wrap; gap:6px; max-height:150px; overflow-y:auto; border:1px solid #554467; border-radius:14px; margin-bottom:9px; padding:9px; background:#171321; box-shadow:0 10px 24px #0005; }
     .mention-popup[hidden] { display:none; }
-    .mention-suggestion, .sound-toggle, .soundboard-buttons button { border:1px solid #65537a; border-radius:999px; padding:7px 10px; color:#f1e7ff; background:#49365f; font-size:10px; }
-    .sound-toggle { margin-bottom:8px; }
+    .mention-suggestion, .soundboard-buttons button { border:1px solid #65537a; border-radius:999px; padding:7px 10px; color:#f1e7ff; background:#49365f; font-size:10px; }
     .soundboard { margin-bottom:8px; border:1px solid #514565; border-radius:12px; padding:8px 10px; color:#d5c9e2; background:#171321; font-size:11px; }
     .soundboard summary { cursor:pointer; font-weight:750; }
     .soundboard-buttons { display:flex; flex-wrap:wrap; gap:6px; padding-top:8px; }
     .soundboard-note { display:block; padding-top:7px; color:#a99db8; font-size:10px; }
+    .sound-status { display:block; margin-bottom:8px; color:#a7f3d0; font-size:10px; }
+    .audio-gate { position:fixed; z-index:100; inset:0; display:grid; place-items:center; padding:20px; background:#0c0912f5; backdrop-filter:blur(10px); }
+    .audio-gate[hidden] { display:none; }
+    .audio-gate-card { width:min(440px,100%); border:1px solid #806c98; border-radius:20px; padding:24px; background:#1b1725; box-shadow:0 24px 80px #000b; }
+    .audio-gate-card h1 { margin:0 0 10px; font-size:22px; }
+    .audio-gate-card p { color:#c8bed5; font-size:13px; line-height:1.55; }
+    .audio-gate-card button { min-height:46px; border:0; border-radius:11px; padding:11px 15px; color:#171321; background:linear-gradient(135deg,#f0abfc,#a7f3d0); font-weight:800; }
+    .audio-gate-error { min-height:18px; margin-top:10px; color:#ffb4b4; font-size:12px; }
     .chat-form { display: flex; gap: 8px; }
     .chat-input { flex: 1; padding: 13px 17px; font-size: 13px; }
     .send-button { width: 46px; border: 0; border-radius: 50%; color: #171321; background: linear-gradient(135deg, var(--accent-strong), var(--accent)); font-weight: 900; }
@@ -252,6 +259,14 @@
   </header>
 
   <div class="announcement">A little space to think, share, and grow.</div>
+  <div class="audio-gate" id="audio-gate" role="dialog" aria-modal="true" aria-labelledby="audio-gate-title">
+    <div class="audio-gate-card">
+      <h1 id="audio-gate-title">Sound is required</h1>
+      <p>Enable audio to enter Thinkbaby. Soundboard clips and mention pings will play automatically in the active channel. There is no in-app mute control.</p>
+      <button id="enable-audio" type="button" disabled>Preparing audio…</button>
+      <div class="audio-gate-error" id="audio-gate-error" role="alert"></div>
+    </div>
+  </div>
   <aside class="tools-modal" id="tools-modal" role="dialog" aria-label="Community tools" hidden>
     <div class="tools-modal-head">
       <strong>{% if role_rank >= 5 %}👑 Owner tools{% elif role_rank >= 4 %}⭐ Admin tools{% elif role_rank >= 3 %}🛡️🛡️ Moderator tools{% elif role_rank >= 2 %}🕒 Trial Mod tools{% else %}Community tools{% endif %}</strong>
@@ -380,7 +395,7 @@
         </div>
       </div>
       <div class="chat-compose">
-        <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="false">Enable sounds</button>
+        <span class="sound-status" id="sound-status" hidden>🔊 Required sounds are enabled for this visit.</span>
         {% if role_rank >= 4 %}
         <details class="soundboard" id="soundboard">
           <summary>🔊 Admin meme soundboard</summary>
@@ -389,7 +404,7 @@
             <button type="button" data-sound-key="{{ sound_key }}">{{ sound_name }}</button>
             {% endfor %}
           </div>
-          <span class="soundboard-note">Plays for members in this channel who enabled sounds.</span>
+          <span class="soundboard-note">Plays for everyone in this channel. One sound per minute site-wide; Titus is exempt.</span>
         </details>
         {% endif %}
         {% if channel["dm_user1"] is not none %}
@@ -434,6 +449,7 @@
     const nameGradientStyles = {{ name_gradient_styles|tojson }};
     const mentionUsernames = {{ mention_usernames|tojson }};
     const soundboardSounds = {{ soundboard_sounds|tojson }};
+    const soundboardAudioFiles = {{ soundboard_audio_files|tojson }};
     const currentUserId = {{ user["id"] }};
     const channelSlug = {{ channel["slug"]|tojson }};
     const canSendMessages = {{ can_send_messages|tojson }};
@@ -444,7 +460,14 @@
     const messageInput = document.getElementById("message-input");
     const commandPopup = document.getElementById("command-popup");
     const mentionPopup = document.getElementById("mention-popup");
-    const soundToggle = document.getElementById("sound-toggle");
+    const audioGate = document.getElementById("audio-gate");
+    const audioGateError = document.getElementById("audio-gate-error");
+    const enableAudioButton = document.getElementById("enable-audio");
+    const soundStatus = document.getElementById("sound-status");
+    const gatedPageContent = Array.from(document.body.children).filter((element) => (
+      element !== audioGate && element.tagName !== "SCRIPT"
+    ));
+    gatedPageContent.forEach((element) => { element.inert = true; });
     let replyToId = null;
     let loadingMessages = false;
     let lastMessagesSnapshot = null;
@@ -453,7 +476,10 @@
     const seenMessageIds = new Set();
     let soundEventsCursor = null;
     let audioContext = null;
-    let soundsEnabled = localStorage.getItem("thinkbaby-sounds-enabled") === "true";
+    let audioReady = false;
+    let experienceStarted = false;
+    let soundPollInProgress = false;
+    const soundBuffers = {};
 
     function api(path, options = {}) {
       const headers = { "X-CSRF-Token": csrfToken, ...(options.headers || {}) };
@@ -485,7 +511,24 @@
     }
 
     function playSound(soundKey) {
-      if (!soundsEnabled || !audioContext || audioContext.state !== "running") return;
+      if (!audioReady || !audioContext || audioContext.state !== "running") {
+        return Promise.reject(new Error("Enable required audio to hear sounds."));
+      }
+      if (soundboardAudioFiles[soundKey]) {
+        const buffer = soundBuffers[soundKey];
+        if (!buffer) return Promise.reject(new Error("A soundboard clip is unavailable."));
+        const source = audioContext.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audioContext.destination);
+        return new Promise((resolve, reject) => {
+          source.addEventListener("ended", resolve, { once: true });
+          try {
+            source.start();
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }
       const startAt = audioContext.currentTime + 0.02;
       if (soundKey === "ping") {
         scheduleTone(880, 0.14, "sine", startAt);
@@ -501,45 +544,74 @@
       } else if (soundKey === "record_skip") {
         scheduleTone(720, 0.32, "sawtooth", startAt, 95);
       }
+      return Promise.resolve();
     }
 
-    function updateSoundToggle() {
-      soundToggle.textContent = soundsEnabled ? "Mute sounds" : "Enable sounds";
-      soundToggle.setAttribute("aria-pressed", String(soundsEnabled));
+    async function preloadSoundboardAudio() {
+      await Promise.all(Object.entries(soundboardAudioFiles).map(async ([soundKey, url]) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Could not load ${soundboardSounds[soundKey]}.`);
+        soundBuffers[soundKey] = await audioContext.decodeAudioData(await response.arrayBuffer());
+      }));
     }
 
-    soundToggle.addEventListener("click", async () => {
-      if (soundsEnabled) {
-        soundsEnabled = false;
-      } else {
+    async function initializeSoundboardCursor() {
+      if (soundEventsCursor !== null) return;
+      const response = await api(
+        `/api/soundboard?channel=${encodeURIComponent(channelSlug)}`
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Soundboard could not be refreshed.");
+      soundEventsCursor = data.latest_event_id;
+    }
+
+    function setAudioGateVisible(visible) {
+      audioGate.hidden = !visible;
+      gatedPageContent.forEach((element) => { element.inert = visible; });
+    }
+
+    function startExperience() {
+      if (experienceStarted) return;
+      experienceStarted = true;
+      refreshPresence();
+      loadMessages();
+      pollSoundboard().catch((error) => {
+        chatError.textContent = error.message || "Soundboard could not be refreshed.";
+      });
+    }
+
+    enableAudioButton.addEventListener("click", async () => {
+      enableAudioButton.disabled = true;
+      audioGateError.textContent = "Loading the required sound library…";
+      try {
         const context = ensureAudioContext();
-        if (!context) {
-          chatError.textContent = "This browser does not support audio playback.";
-          return;
-        }
-        try {
-          await context.resume();
-          if (context.state !== "running") throw new Error("Audio could not be enabled.");
-          soundsEnabled = true;
-          chatError.textContent = "";
-        } catch (error) {
-          chatError.textContent = error.message || "Audio could not be enabled.";
-          return;
-        }
+        if (!context) throw new Error("This browser does not support audio playback.");
+        await context.resume();
+        if (context.state !== "running") throw new Error("Audio could not be enabled.");
+        await initializeSoundboardCursor();
+        await preloadSoundboardAudio();
+        audioReady = true;
+        setAudioGateVisible(false);
+        soundStatus.hidden = false;
+        audioGateError.textContent = "";
+        startExperience();
+        if (canSendMessages) messageInput.focus();
+      } catch (error) {
+        audioGateError.textContent = error.message || "Required audio could not be enabled.";
+        enableAudioButton.disabled = false;
+        enableAudioButton.focus();
       }
-      localStorage.setItem("thinkbaby-sounds-enabled", String(soundsEnabled));
-      updateSoundToggle();
     });
-    updateSoundToggle();
-    document.addEventListener("pointerdown", () => {
-      if (!soundsEnabled) return;
-      const context = ensureAudioContext();
-      if (context && context.state !== "running") {
-        context.resume().catch((error) => {
-          chatError.textContent = error.message || "Audio could not be enabled.";
-        });
-      }
-    }, { once: true });
+    initializeSoundboardCursor().then(() => {
+      enableAudioButton.disabled = false;
+      enableAudioButton.textContent = "Enable audio and continue";
+      enableAudioButton.focus();
+    }).catch((error) => {
+      audioGateError.textContent = error.message || "Soundboard could not be initialized.";
+      enableAudioButton.disabled = false;
+      enableAudioButton.textContent = "Retry connection and enable audio";
+      enableAudioButton.focus();
+    });
 
     function appendTextWithMentions(target, text) {
       if (!mentionUsernames.length) {
@@ -736,7 +808,7 @@
     }
 
     async function loadMessages() {
-      if (loadingMessages) return;
+      if (!audioReady || loadingMessages) return;
       loadingMessages = true;
       try {
         if (customEmojis === null) customEmojis = await loadEmojis();
@@ -762,7 +834,11 @@
           message.mentioned_current_user
         ));
         data.messages.forEach((message) => seenMessageIds.add(message.id));
-        if (newMentions.length) playSound("ping");
+        if (newMentions.length) {
+          playSound("ping").catch((error) => {
+            chatError.textContent = error.message || "Mention audio could not be played.";
+          });
+        }
         hasLoadedMessages = true;
         data.messages.forEach(addMessage);
       } catch (error) {
@@ -773,25 +849,28 @@
     }
 
     async function pollSoundboard() {
-      const cursor = soundEventsCursor === null
-        ? ""
-        : `&after=${encodeURIComponent(soundEventsCursor)}`;
-      const response = await api(
-        `/api/soundboard?channel=${encodeURIComponent(channelSlug)}${cursor}`
-      );
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Soundboard could not be refreshed.");
-      if (soundEventsCursor === null) {
-        soundEventsCursor = data.latest_event_id;
-        return;
-      }
-      data.events.forEach((event) => {
-        playSound(event.sound_key);
-        if (soundboardSounds[event.sound_key]) {
-          chatError.textContent = `${event.username} played ${soundboardSounds[event.sound_key]}.`;
+      if (soundPollInProgress || (soundEventsCursor !== null && !audioReady)) return;
+      soundPollInProgress = true;
+      try {
+        if (soundEventsCursor === null) {
+          await initializeSoundboardCursor();
+          return;
         }
-        soundEventsCursor = event.id;
-      });
+        const response = await api(
+          `/api/soundboard?channel=${encodeURIComponent(channelSlug)}&after=${encodeURIComponent(soundEventsCursor)}`
+        );
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Soundboard could not be refreshed.");
+        for (const event of data.events) {
+          await playSound(event.sound_key);
+          if (soundboardSounds[event.sound_key]) {
+            chatError.textContent = `${event.username} played ${soundboardSounds[event.sound_key]}.`;
+          }
+          soundEventsCursor = event.id;
+        }
+      } finally {
+        soundPollInProgress = false;
+      }
     }
 
     document.querySelectorAll("[data-sound-key]").forEach((button) => {
@@ -1402,27 +1481,45 @@
     document.getElementById("open-owner-reports").addEventListener("click", refreshOwnerReports);
     {% endif %}
 
-    refreshPresence();
-    loadMessages();
-    pollSoundboard().catch((error) => {
-      chatError.textContent = error.message || "Soundboard could not be refreshed.";
-    });
-    window.setInterval(() => { if (!document.hidden) loadMessages(); }, 5000);
+    async function restoreRequiredAudio() {
+      if (!audioReady || !audioContext || audioContext.state === "running") return;
+      try {
+        await audioContext.resume();
+        if (audioContext.state !== "running") throw new Error("Audio must be enabled again to continue.");
+      } catch (error) {
+        audioReady = false;
+        setAudioGateVisible(true);
+        soundStatus.hidden = true;
+        audioGateError.textContent = error.message || "Audio must be enabled again to continue.";
+        enableAudioButton.disabled = false;
+        enableAudioButton.textContent = "Resume required audio";
+        enableAudioButton.focus();
+      }
+    }
+
     window.setInterval(() => {
-      if (!document.hidden) {
+      if (!document.hidden && audioReady) loadMessages();
+    }, 5000);
+    window.setInterval(() => {
+      if (!document.hidden && audioReady) {
         pollSoundboard().catch((error) => {
           chatError.textContent = error.message || "Soundboard could not be refreshed.";
         });
       }
     }, 3000);
-    window.setInterval(() => { if (!document.hidden) refreshPresence(); }, 10000);
+    window.setInterval(() => {
+      if (!document.hidden && audioReady) refreshPresence();
+    }, 10000);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        loadMessages();
-        pollSoundboard().catch((error) => {
-          chatError.textContent = error.message || "Soundboard could not be refreshed.";
+      if (!document.hidden && audioReady) {
+        restoreRequiredAudio().then(() => {
+          if (!audioReady) return;
+          loadMessages();
+          pollSoundboard().catch((error) => {
+            chatError.textContent = error.message || "Soundboard could not be refreshed.";
+          });
+          refreshPresence();
         });
-        refreshPresence();
       }
     });
   </script>

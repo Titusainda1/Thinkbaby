@@ -107,6 +107,28 @@ SOUNDBOARD_SOUNDS = {
     "error_wobble": "Error Wobble",
     "tiny_victory": "Tiny Victory",
     "record_skip": "Record Skip",
+    "la_peace": "La Peace",
+    "gah_dayummm": "Gah Dayummm",
+    "golden_freddy_scream": "Golden Freddy Scream",
+    "fnaf_2_music_box": "FNAF 2 Music Box",
+    "fnaf_3_music_box": "FNAF 3 Music Box",
+    "balloon_boy_hello": "Balloon Boy Hello",
+    "jumpscare_scream": "Jumpscare Scream",
+    "fnaf_1_music_box": "FNAF 1 Music Box",
+    "love_me_again": "Love Me Again",
+    "fahhhhh": "Fahhhhh",
+}
+SOUNDBOARD_AUDIO_FILES = {
+    "la_peace": "sounds/la-peace.mp3",
+    "gah_dayummm": "sounds/gah-dayummm.mp3",
+    "golden_freddy_scream": "sounds/fnaf-golden-freddy-scream.mp3",
+    "fnaf_2_music_box": "sounds/fnaf-2-music-box.mp3",
+    "fnaf_3_music_box": "sounds/fnaf-3-music-box.mp3",
+    "balloon_boy_hello": "sounds/fnaf-balloon-boy-hello.mp3",
+    "jumpscare_scream": "sounds/fnaf-jumpscare-scream.mp3",
+    "fnaf_1_music_box": "sounds/fnaf-1-music-box.mp3",
+    "love_me_again": "sounds/john-newman-love-me-again.mp3",
+    "fahhhhh": "sounds/fahhhhh.mp3",
 }
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{3,24}$")
 EMAIL_PATTERN = re.compile(
@@ -380,7 +402,10 @@ def init_db():
             channel_id INTEGER NOT NULL REFERENCES channels(id),
             user_id INTEGER NOT NULL REFERENCES users(id),
             sound_key TEXT NOT NULL CHECK (sound_key IN
-                ('bass_drop', 'error_wobble', 'tiny_victory', 'record_skip')),
+                ('bass_drop', 'error_wobble', 'tiny_victory', 'record_skip',
+                 'la_peace', 'gah_dayummm', 'golden_freddy_scream',
+                 'fnaf_2_music_box', 'fnaf_3_music_box', 'balloon_boy_hello',
+                 'jumpscare_scream', 'fnaf_1_music_box', 'love_me_again', 'fahhhhh')),
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
         CREATE TABLE IF NOT EXISTS blackjack_hands (
@@ -556,6 +581,42 @@ def init_db():
     )
     database.commit()
     database.execute("BEGIN IMMEDIATE")
+    soundboard_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'mp3_soundboard_sounds_v1'"
+    ).fetchone()
+    if soundboard_migration is None:
+        soundboard_schema = database.execute(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type = 'table' AND name = 'soundboard_events'"
+        ).fetchone()["sql"]
+        if "'la_peace'" not in soundboard_schema:
+            database.execute(
+                "ALTER TABLE soundboard_events RENAME TO soundboard_events_legacy"
+            )
+            database.execute(
+                """
+                CREATE TABLE soundboard_events (
+                    id INTEGER PRIMARY KEY,
+                    channel_id INTEGER NOT NULL REFERENCES channels(id),
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    sound_key TEXT NOT NULL CHECK (sound_key IN
+                        ('bass_drop', 'error_wobble', 'tiny_victory', 'record_skip',
+                         'la_peace', 'gah_dayummm', 'golden_freddy_scream',
+                         'fnaf_2_music_box', 'fnaf_3_music_box', 'balloon_boy_hello',
+                         'jumpscare_scream', 'fnaf_1_music_box', 'love_me_again', 'fahhhhh')),
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                )
+                """
+            )
+            database.execute(
+                "INSERT INTO soundboard_events (id, channel_id, user_id, sound_key, created_at) "
+                "SELECT id, channel_id, user_id, sound_key, created_at "
+                "FROM soundboard_events_legacy"
+            )
+            database.execute("DROP TABLE soundboard_events_legacy")
+        database.execute(
+            "INSERT INTO app_migrations (name) VALUES ('mp3_soundboard_sounds_v1')"
+        )
     coin_migration = database.execute(
         "SELECT 1 FROM app_migrations WHERE name = 'everyone_coin_balance_1000_v1'"
     ).fetchone()
@@ -1151,6 +1212,10 @@ def index():
         members=members,
         mention_usernames=mention_usernames,
         soundboard_sounds=SOUNDBOARD_SOUNDS,
+        soundboard_audio_files={
+            key: url_for("static", filename=filename)
+            for key, filename in SOUNDBOARD_AUDIO_FILES.items()
+        },
         channel=channel,
         channel_name=channel_name,
         can_send_messages=not channel["read_only"] or g.user["role"] == "Owner",
@@ -2493,6 +2558,22 @@ def play_soundboard_sound():
         return jsonify(error="Channel not found or you do not have access."), 404
     if channel["read_only"] and g.user["role"] != "Owner":
         return jsonify(error="This channel is read-only."), 403
+    database.execute("BEGIN IMMEDIATE")
+    latest_event = database.execute(
+        "SELECT created_at FROM soundboard_events ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    if latest_event is not None and g.user["username"].casefold() != "titus":
+        last_played_at = datetime.fromisoformat(
+            latest_event["created_at"].replace("Z", "+00:00")
+        )
+        elapsed = (datetime.now(timezone.utc) - last_played_at).total_seconds()
+        if elapsed < 60:
+            retry_after = max(1, int(60 - elapsed) + 1)
+            database.rollback()
+            return jsonify(
+                error=f"Soundboard cooldown: try again in {retry_after} seconds.",
+                retry_after=retry_after,
+            ), 429
     cursor = database.execute(
         "INSERT INTO soundboard_events (channel_id, user_id, sound_key) "
         "VALUES (?, ?, ?)",
