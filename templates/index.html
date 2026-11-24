@@ -34,6 +34,11 @@
     .identity { text-align: right; line-height: 1.25; }
     .identity strong { display: block; font-size: 13px; }
     .identity span { color: var(--muted); font-size: 11px; }
+    @keyframes gradientFlow { to { background-position: 250% center; } }
+    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean { color:transparent !important; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
+    .name-gradient-aurora { background-image:linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc); }
+    .name-gradient-sunset { background-image:linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185); }
+    .name-gradient-ocean { background-image:linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399); }
     .role-pill { display: inline-flex; align-items: center; border: 1px solid #ffffff38; border-radius: 999px; padding: 3px 8px; color: #e4e4e4 !important; background: #ffffff10; font-size: 10px !important; }
     .logout { border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; color: #dbe3f4; background: #ffffff08; }
     .logout:hover { border-color: #667394; background: #ffffff12; }
@@ -69,6 +74,7 @@
     .presence-avatar img { width: 100%; height: 100%; object-fit: cover; }
     .presence-copy { min-width: 0; line-height: 1.25; }
     .presence-name { display: block; overflow: hidden; color: #cfcfcf; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .presence-username { display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
     .presence-status { display: block; margin-top: 3px; overflow: hidden; color: #777; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
     .presence-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; }
     .presence-row.online .presence-dot { background: #68c4a0; box-shadow: 0 0 8px #68c4a080; }
@@ -101,6 +107,11 @@
     .read-only-note { border:1px solid #514565; border-radius:12px; padding:12px; color:#cbbbe0; background:#171321; font-size:12px; }
     .wallet-pill { display:inline-flex; align-items:center; gap:5px; border:1px solid #6b5b79; border-radius:999px; padding:6px 10px; color:#f2e7ff; background:#ffffff0b; text-decoration:none; font-size:11px; font-weight:800; }
     .chat-compose { padding: 14px; border-top: 1px solid var(--line); background: #1d1828; }
+    .command-popup { display:grid; gap:7px; max-height:190px; overflow-y:auto; border:1px solid #554467; border-radius:14px; margin-bottom:9px; padding:9px; background:#171321; box-shadow:0 10px 24px #0005; }
+    .command-popup[hidden] { display:none; }
+    .command-suggestions { display:flex; flex-wrap:wrap; gap:6px; }
+    .command-suggestion { border:1px solid #65537a; border-radius:999px; padding:6px 9px; color:#f1e7ff; background:#49365f; font-size:10px; }
+    .command-hint { color:#c8bed5; font-size:10px; line-height:1.5; }
     .chat-form { display: flex; gap: 8px; }
     .chat-input { flex: 1; padding: 13px 17px; font-size: 13px; }
     .send-button { width: 46px; border: 0; border-radius: 50%; color: #171321; background: linear-gradient(135deg, var(--accent-strong), var(--accent)); font-weight: 900; }
@@ -185,7 +196,7 @@
         {% endif %}
       </a>
       <div class="identity">
-        <strong>{{ user["username"] }}</strong>
+        <strong{% if name_gradient %} class="name-gradient-{{ name_gradient }}"{% endif %}>{{ user["username"] }}</strong>
         <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
         {% if user["custom_tag"] %}<span class="role-pill" style="border-color: {{ user['custom_tag_color'] }}; color: {{ user['custom_tag_color'] }}">{{ user["custom_tag"] }}</span>{% endif %}
       </div>
@@ -338,6 +349,9 @@
           <div id="dm-filter-list"></div>
         </details>
         {% endif %}
+        {% if role_rank >= 2 %}
+        <div class="command-popup" id="command-popup" role="status" aria-live="polite" hidden></div>
+        {% endif %}
         <div class="reply-target" id="reply-target" hidden>
           <span id="reply-target-text"></span>
           <button class="reply-clear" id="reply-clear" type="button" aria-label="Cancel reply">×</button>
@@ -363,6 +377,7 @@
     const actorRank = {{ role_rank }};
     const roleRanks = {{ role_ranks|tojson }};
     const roleBadges = {{ role_badges|tojson }};
+    const nameGradientStyles = {{ name_gradient_styles|tojson }};
     const channelSlug = {{ channel["slug"]|tojson }};
     const canSendMessages = {{ can_send_messages|tojson }};
     const feed = document.getElementById("chat-feed");
@@ -370,6 +385,7 @@
     const replyTarget = document.getElementById("reply-target");
     const replyTargetText = document.getElementById("reply-target-text");
     const messageInput = document.getElementById("message-input");
+    const commandPopup = document.getElementById("command-popup");
     let replyToId = null;
     let firstLoad = true;
     let customEmojis = null;
@@ -405,6 +421,9 @@
       name.className = "message-name";
       const profileLink = document.createElement("a");
       profileLink.className = "message-user";
+      if (nameGradientStyles.includes(message.name_gradient)) {
+        profileLink.classList.add(`name-gradient-${message.name_gradient}`);
+      }
       profileLink.href = message.profile_url;
       profileLink.textContent = message.username;
       name.append(profileLink);
@@ -552,6 +571,7 @@
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Command could not be run.");
           messageInput.value = "";
+          updateCommandPopup();
           chatError.textContent = data.result
             ? data.result
             : (data.commands ? `Commands: ${data.commands.join(" ")}` : "Command completed.");
@@ -570,6 +590,7 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Message could not be sent.");
         messageInput.value = "";
+        updateCommandPopup();
         replyToId = null;
         replyTarget.hidden = true;
         replyTargetText.textContent = "";
@@ -587,6 +608,66 @@
       replyTarget.hidden = true;
       replyTargetText.textContent = "";
     });
+
+    const commandCatalog = [
+      {name:"/help", min:2, description:"List available staff commands.", usage:"/help"},
+      {name:"/warn", min:2, description:"Warn a member with an optional reason.", usage:"/warn <username> <reason>"},
+      {name:"/mute", min:2, description:"Temporarily mute a member.", usage:"/mute <username> <30m|1h|1d>"},
+      {name:"/delete", min:2, description:"Remove a message by its ID.", usage:"/delete <message-id>"},
+      {name:"/purge", min:2, description:"Remove recent messages from a member.", usage:"/purge <username> [count]"},
+      {name:"/unmute", min:3, description:"Remove a member's mute.", usage:"/unmute <username>"},
+      {name:"/role", min:4, description:"Change a member's role.", usage:actorRank >= roleRanks.Owner
+        ? "/role <username> <Owner|Admin|Moderator|Trial Mod|Member> [1-7 trial days]"
+        : "/role <username> <Trial Mod|Moderator|Member> [1-7 trial days]"},
+      {name:"/invite", min:4, description:"Create a member invitation.", usage:"/invite"},
+      {name:"/ban", min:4, description:"Ban a member.", usage:"/ban <username>"},
+      {name:"/unban", min:4, description:"Restore a banned member.", usage:"/unban <username>"},
+      {name:"/announce", min:5, description:"Post a community announcement.", usage:"/announce <message>"}
+    ].filter((item) => actorRank >= item.min);
+
+    function updateCommandPopup() {
+      if (!commandPopup || actorRank < 2) return;
+      const value = messageInput.value.trimStart();
+      if (!value.startsWith("/")) {
+        commandPopup.hidden = true;
+        return;
+      }
+      const token = (value.match(/^\/[^\s]*/) || ["/"])[0].toLowerCase();
+      const hasArguments = /\s/.test(value);
+      const selected = hasArguments
+        ? commandCatalog.find((item) => item.name === token)
+        : null;
+      commandPopup.replaceChildren();
+      if (selected) {
+        const hint = document.createElement("span");
+        hint.className = "command-hint";
+        hint.textContent = `${selected.description} Usage: ${selected.usage}`;
+        commandPopup.append(hint);
+      } else {
+        const suggestions = document.createElement("div");
+        suggestions.className = "command-suggestions";
+        const matches = commandCatalog.filter((item) => (
+          token === "/" || item.name.startsWith(token)
+        ));
+        matches.forEach((item) => {
+          const button = document.createElement("button");
+          button.className = "command-suggestion";
+          button.type = "button";
+          button.textContent = `${item.name} — ${item.description}`;
+          button.addEventListener("mousedown", (event) => event.preventDefault());
+          button.addEventListener("click", () => {
+            messageInput.value = item.name === "/help" ? item.name : `${item.name} `;
+            messageInput.focus();
+            updateCommandPopup();
+          });
+          suggestions.append(button);
+        });
+        if (matches.length) commandPopup.append(suggestions);
+      }
+      commandPopup.hidden = commandPopup.childElementCount === 0;
+    }
+
+    if (commandPopup) messageInput.addEventListener("input", updateCommandPopup);
 
     {% if role_rank >= 2 %}
     const staffError = document.getElementById("staff-error");
@@ -911,7 +992,13 @@
         copy.className = "presence-copy";
         const name = document.createElement("span");
         name.className = "presence-name";
-        name.textContent = member.username;
+        const username = document.createElement("span");
+        username.className = "presence-username";
+        username.textContent = member.username;
+        if (nameGradientStyles.includes(member.name_gradient)) {
+          username.classList.add(`name-gradient-${member.name_gradient}`);
+        }
+        name.append(username);
         if (member.custom_tag) {
           const tag = document.createElement("span");
           tag.className = "presence-tag";

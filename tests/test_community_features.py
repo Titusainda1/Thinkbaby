@@ -134,6 +134,68 @@ class CommunityFeaturesTest(unittest.TestCase):
             ).fetchone()
         self.assertEqual(warning["reason"], "Test warning")
 
+    def test_owner_slash_role_command_can_assign_owner_and_timed_trial_roles(self):
+        promoted = self.client.post(
+            "/api/commands",
+            json={"command": "/role MemberOne Owner"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(promoted.status_code, 200)
+        demoted = self.client.post(
+            "/api/commands",
+            json={"command": "/role MemberOne Trial Mod 3"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(demoted.status_code, 200)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT role, trial_mod_until FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+        self.assertEqual(row["role"], "Trial Mod")
+        self.assertIsNotNone(row["trial_mod_until"])
+
+    def test_owner_cannot_demote_themselves_with_role_command(self):
+        response = self.client.post(
+            "/api/commands",
+            json={"command": "/role Titus Admin"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_role_command_requires_a_trial_duration_between_one_and_seven_days(self):
+        for command in (
+            "/role MemberOne Trial Mod",
+            "/role MemberOne Trial Mod 0",
+            "/role MemberOne Trial Mod 8",
+        ):
+            with self.subTest(command=command):
+                response = self.client.post(
+                    "/api/commands",
+                    json={"command": command},
+                    headers={"X-CSRF-Token": "test-csrf-token"},
+                )
+                self.assertEqual(response.status_code, 400)
+
+    def test_admin_slash_role_command_cannot_assign_owner(self):
+        with thinkbaby.app.app_context():
+            admin_id = thinkbaby.get_db().execute(
+                "INSERT INTO users (username, password_hash, role) "
+                "VALUES ('AdminOne', ?, 'Admin')",
+                (generate_password_hash("test-password"),),
+            ).lastrowid
+            thinkbaby.get_db().commit()
+        client = thinkbaby.app.test_client()
+        with client.session_transaction() as session:
+            session["user_id"] = admin_id
+            session["_csrf_token"] = "admin-csrf-token"
+        response = client.post(
+            "/api/commands",
+            json={"command": "/role MemberOne Owner"},
+            headers={"X-CSRF-Token": "admin-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_owner_can_equip_shop_tag(self):
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
@@ -161,6 +223,57 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(equipped.get_json()["coins"], 0)
         self.assertFalse(equipped.get_json()["purchased"])
+        removed = self.client.post(
+            "/api/shop/unequip",
+            json={"item_type": "tag"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(removed.status_code, 200)
+        with thinkbaby.app.app_context():
+            tag = thinkbaby.get_db().execute(
+                "SELECT custom_tag FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()["custom_tag"]
+        self.assertEqual(tag, "")
+
+    def test_owner_can_buy_and_equip_profile_cosmetics(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET coins = 300 WHERE id = ?", (self.owner_id,)
+            )
+            background_id = database.execute(
+                "SELECT id FROM shop_items "
+                "WHERE item_type = 'background' AND style_key = 'aurora'"
+            ).fetchone()["id"]
+            gradient_id = database.execute(
+                "SELECT id FROM shop_items "
+                "WHERE item_type = 'name_gradient' AND style_key = 'ocean'"
+            ).fetchone()["id"]
+            database.commit()
+        background = self.client.post(
+            "/api/shop/select",
+            json={"item_id": background_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        gradient = self.client.post(
+            "/api/shop/select",
+            json={"item_id": gradient_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(background.status_code, 200)
+        self.assertEqual(gradient.status_code, 200)
+        profile = self.client.get("/members/Titus")
+        self.assertIn(b"profile-background-aurora", profile.data)
+        self.assertIn(b"name-gradient-ocean", profile.data)
+        message = self.client.post(
+            "/api/messages",
+            json={"content": "Gradient name", "channel": "general"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        ).get_json()["message"]
+        self.assertEqual(message["name_gradient"], "ocean")
+        presence = self.client.get("/api/presence").get_json()["users"]
+        owner = next(member for member in presence if member["id"] == self.owner_id)
+        self.assertEqual(owner["name_gradient"], "ocean")
 
     def test_owner_can_create_emojis_from_image_formats(self):
         for index, image_format in enumerate(("BMP", "JPEG", "GIF", "TIFF", "PNG")):
@@ -295,6 +408,41 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         response = self.create_member_client().get("/api/messages?channel=staff")
         self.assertEqual(response.status_code, 404)
+
+    def test_mod_rules_channel_is_staff_only_and_read_only_except_owner(self):
+        member = self.create_member_client()
+        self.assertEqual(member.get("/?channel=mod-rules").status_code, 404)
+        self.assertEqual(
+            member.get("/api/messages?channel=mod-rules").status_code, 404
+        )
+        with thinkbaby.app.app_context():
+            moderator_id = thinkbaby.get_db().execute(
+                "INSERT INTO users (username, password_hash, role) "
+                "VALUES ('ModRulesOne', ?, 'Moderator')",
+                (generate_password_hash("test-password"),),
+            ).lastrowid
+            thinkbaby.get_db().commit()
+        moderator = thinkbaby.app.test_client()
+        with moderator.session_transaction() as session:
+            session["user_id"] = moderator_id
+            session["_csrf_token"] = "mod-rules-csrf-token"
+        self.assertEqual(moderator.get("/?channel=mod-rules").status_code, 200)
+        self.assertEqual(
+            moderator.post(
+                "/api/messages",
+                json={"content": "Staff note", "channel": "mod-rules"},
+                headers={"X-CSRF-Token": "mod-rules-csrf-token"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/messages",
+                json={"content": "Moderator guidelines", "channel": "mod-rules"},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            ).status_code,
+            201,
+        )
 
     def test_owner_links_channel_and_owner_only_read_only_rules(self):
         member = self.create_member_client()
@@ -666,6 +814,8 @@ class CommunityFeaturesTest(unittest.TestCase):
         response = self.client.get("/?channel=introductions")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Owner tools", response.data)
+        self.assertIn(b'id="command-popup"', response.data)
+        self.assertIn(b"/role <username>", response.data)
         self.assertIn(b"THINKBABY COMMUNITY", response.data)
         image = self.client.get("/static/thinkbaby.png")
         try:
@@ -737,7 +887,11 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertIn("reply_to_id", message_columns)
         self.assertIn("is_owner_only", channel_columns)
         self.assertIn("read_only", channel_columns)
+        self.assertIn("profile_background", user_columns)
+        self.assertIn("name_gradient", user_columns)
         self.assertIn("cost", shop_columns)
+        self.assertIn("item_type", shop_columns)
+        self.assertIn("style_key", shop_columns)
 
 
 if __name__ == "__main__":

@@ -17,11 +17,22 @@
     .back { border: 1px solid #494949; border-radius: 9px; padding: 8px 11px; text-decoration: none; font-size: 12px; }
     main { width: min(680px, calc(100% - 28px)); margin: 34px auto; }
     .profile-card { overflow: hidden; border: 1px solid #3c3c3c; border-radius: 18px; background: #1a1a1a; box-shadow: 0 24px 70px #0007; }
+    .profile-card.profile-background-aurora { background: linear-gradient(140deg,#163d51,#382b55,#17443e); }
+    .profile-card.profile-background-sunset { background: linear-gradient(140deg,#623047,#8e5637,#49345f); }
+    .profile-card.profile-background-midnight { background: linear-gradient(140deg,#111827,#292447,#132832); }
     .banner { height: 190px; background: linear-gradient(0deg, #0009, #0001), url("{% if profile_user['banner_filename'] %}{{ url_for('uploaded_file', filename=profile_user['banner_filename']) }}{% else %}{{ url_for('static', filename='thinkbaby.png') }}{% endif %}") center 35% / cover; }
-    .profile-content { position: relative; padding: 0 26px 26px; }
+    .profile-content { position: relative; padding: 0 26px 26px; background: #1a1a1acc; }
+    .profile-background-aurora .profile-content { background: linear-gradient(135deg,#163d51dd,#382b55dd,#17443edd); }
+    .profile-background-sunset .profile-content { background: linear-gradient(135deg,#623047dd,#8e5637dd,#49345fdd); }
+    .profile-background-midnight .profile-content { background: linear-gradient(135deg,#111827ee,#292447ee,#132832ee); }
     .avatar { display: grid; width: 94px; height: 94px; place-items: center; overflow: hidden; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
     .avatar img { width: 100%; height: 100%; object-fit: cover; }
     h1 { margin: 13px 0 4px; font-size: 25px; letter-spacing: -.04em; }
+    @keyframes gradientFlow { to { background-position: 250% center; } }
+    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
+    .name-gradient-aurora { background-image:linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc); }
+    .name-gradient-sunset { background-image:linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185); }
+    .name-gradient-ocean { background-image:linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399); }
     .role { display: inline-flex; border: 1px solid #555; border-radius: 999px; padding: 4px 9px; color: #d3d3d3; font-size: 11px; }
     .bio { margin: 22px 0; color: #c4c4c4; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
     label { display: block; margin: 20px 0 7px; color: #d4d4d4; font-size: 12px; font-weight: 700; }
@@ -46,7 +57,7 @@
     <a class="back" href="{{ url_for('index') }}">← Back to channels</a>
   </header>
   <main>
-    <section class="profile-card" aria-label="Member profile">
+    <section class="profile-card{% if profile_user['profile_background'] in profile_background_styles %} profile-background-{{ profile_user['profile_background'] }}{% endif %}" aria-label="Member profile">
       <div class="banner" aria-hidden="true"></div>
       <div class="profile-content">
         <div class="avatar">
@@ -58,7 +69,7 @@
           {{ profile_user["username"][:1]|upper }}
           {% endif %}
         </div>
-        <h1>{{ profile_user["username"] }}</h1>
+        <h1{% if profile_user['name_gradient'] in name_gradient_styles %} class="name-gradient-{{ profile_user['name_gradient'] }}"{% endif %}>{{ profile_user["username"] }}</h1>
         <span class="role">{{ role_badges[profile_user["role"]] }} {{ profile_user["role"] }}</span>
         {% if profile_user["custom_tag"] %}<span class="tag" style="border-color: {{ profile_user['custom_tag_color'] }}; color: {{ profile_user['custom_tag_color'] }}">{{ profile_user["custom_tag"] }}</span>{% endif %}
         {% for category, message in get_flashed_messages(with_categories=true) %}

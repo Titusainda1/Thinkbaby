@@ -89,6 +89,16 @@ DEFAULT_PRIVATE_CHANNELS = (
     ("links", "Links", "Owner-only links and resources.", 1, 0),
     ("rules", "Rules", "Community rules and expectations.", 0, 1),
 )
+PROFILE_BACKGROUND_STYLES = {"aurora", "sunset", "midnight"}
+NAME_GRADIENT_STYLES = {"aurora", "sunset", "ocean"}
+DEFAULT_COSMETICS = (
+    ("Sunset Profile", "A warm gradient for your profile.", 100, "background", "sunset"),
+    ("Aurora Profile", "A cool northern-light profile background.", 150, "background", "aurora"),
+    ("Midnight Profile", "A deep night-sky profile background.", 150, "background", "midnight"),
+    ("Aurora Name", "A flowing aurora gradient for your name.", 125, "name_gradient", "aurora"),
+    ("Sunset Name", "A warm flowing gradient for your name.", 125, "name_gradient", "sunset"),
+    ("Ocean Name", "A flowing ocean gradient for your name.", 150, "name_gradient", "ocean"),
+)
 CSS_URL_PATTERN = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE)
 CSS_IMPORT_PATTERN = re.compile(r"(@import\s+)(['\"])(.*?)\2", re.IGNORECASE)
 DUMMY_PASSWORD_HASH = generate_password_hash("not-a-real-password")
@@ -211,7 +221,9 @@ def init_db():
             banned_at TEXT,
             theme_color TEXT NOT NULL DEFAULT '#c084fc',
             coins INTEGER NOT NULL DEFAULT 0,
-            last_coin_reward_at TEXT
+            last_coin_reward_at TEXT,
+            profile_background TEXT NOT NULL DEFAULT '',
+            name_gradient TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS invitations (
             id INTEGER PRIMARY KEY,
@@ -244,6 +256,8 @@ def init_db():
             tag_color TEXT NOT NULL DEFAULT '#a8a8a8',
             cost INTEGER NOT NULL DEFAULT 50,
             is_premium INTEGER NOT NULL DEFAULT 0,
+            item_type TEXT NOT NULL DEFAULT 'tag',
+            style_key TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
         CREATE TABLE IF NOT EXISTS user_shop_items (
@@ -359,10 +373,14 @@ def init_db():
         "theme_color",
         "coins",
         "last_coin_reward_at",
+        "profile_background",
+        "name_gradient",
     ):
         if column not in user_columns:
             default = " TEXT"
-            if column in {"banner_filename", "custom_tag"}:
+            if column in {
+                "banner_filename", "custom_tag", "profile_background", "name_gradient"
+            }:
                 default = " TEXT NOT NULL DEFAULT ''"
             if column == "custom_tag_color":
                 default = " TEXT NOT NULL DEFAULT '#a8a8a8'"
@@ -383,6 +401,18 @@ def init_db():
         database.execute(
             "ALTER TABLE shop_items ADD COLUMN cost INTEGER NOT NULL DEFAULT 50"
         )
+    if "item_type" not in shop_columns:
+        database.execute(
+            "ALTER TABLE shop_items ADD COLUMN item_type TEXT NOT NULL DEFAULT 'tag'"
+        )
+    if "style_key" not in shop_columns:
+        database.execute(
+            "ALTER TABLE shop_items ADD COLUMN style_key TEXT NOT NULL DEFAULT ''"
+        )
+    database.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS shop_item_style_idx "
+        "ON shop_items(item_type, style_key) WHERE style_key <> ''"
+    )
 
     message_columns = {
         row["name"] for row in database.execute("PRAGMA table_info(messages)")
@@ -434,6 +464,18 @@ def init_db():
     database.execute(
         "INSERT OR IGNORE INTO channels (slug, name, topic, is_staff) "
         "VALUES ('staff', 'Staff', 'Private staff chat.', 1)"
+    )
+    database.execute(
+        "INSERT OR IGNORE INTO channels (slug, name, topic, is_staff, read_only) "
+        "VALUES ('mod-rules', 'Mod Rules', 'Private staff guidelines.', 1, 1)"
+    )
+    database.executemany(
+        """
+        INSERT OR IGNORE INTO shop_items
+            (name, description, cost, is_premium, item_type, style_key)
+        VALUES (?, ?, ?, 0, ?, ?)
+        """,
+        DEFAULT_COSMETICS,
     )
     general_id = database.execute(
         "SELECT id FROM channels WHERE slug = 'general'"
@@ -738,6 +780,12 @@ def message_dict(row, viewer_id, viewer_role):
         "username": row["username"],
         "role": row["role"],
         "role_badge": ROLE_BADGES[row["role"]],
+        "name_gradient": (
+            row["name_gradient"]
+            if "name_gradient" in row.keys()
+            and row["name_gradient"] in NAME_GRADIENT_STYLES
+            else ""
+        ),
         "custom_tag": row["custom_tag"] if "custom_tag" in row.keys() else "",
         "custom_tag_color": (
             row["custom_tag_color"] if "custom_tag_color" in row.keys() else "#a8a8a8"
@@ -863,10 +911,16 @@ def index():
     return render_template(
         "index.html",
         user=g.user,
+        name_gradient=(
+            g.user["name_gradient"]
+            if g.user["name_gradient"] in NAME_GRADIENT_STYLES
+            else ""
+        ),
         role_rank=ROLE_RANK[g.user["role"]],
         role_ranks=ROLE_RANK,
         role_names=ROLE_NAMES,
         role_badges=ROLE_BADGES,
+        name_gradient_styles=sorted(NAME_GRADIENT_STYLES),
         channels=text_channels,
         dm_channels=dm_channels,
         members=members,
@@ -904,29 +958,36 @@ def save_profile_image(upload, prefix):
 @login_required
 def shop():
     database = get_db()
-    if database.execute("SELECT id FROM shop_items LIMIT 1").fetchone() is None:
-        database.executemany(
-            "INSERT INTO shop_items (name, emoji, description, cost, is_premium) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (
-                ("Cozy", "", "A calm pastel community tag.", 25, 0),
-                ("Stargazer", "", "For members who reach for more.", 50, 0),
-                ("Neon", "", "A bright, energetic profile tag.", 75, 0),
-                ("Premium", "", "Premium cosmetics — coming soon.", 0, 1),
-            ),
-        )
-        database.commit()
+    default_tags = (
+        ("Cozy", "A calm pastel community tag.", 25, 0),
+        ("Stargazer", "For members who reach for more.", 50, 0),
+        ("Neon", "A bright, energetic profile tag.", 75, 0),
+        ("Premium", "Premium cosmetics — coming soon.", 0, 1),
+    )
+    for name, description, cost, is_premium in default_tags:
+        exists = database.execute(
+            "SELECT 1 FROM shop_items WHERE name = ? AND item_type = 'tag' LIMIT 1",
+            (name,),
+        ).fetchone()
+        if exists is None:
+            database.execute(
+                "INSERT INTO shop_items (name, description, cost, is_premium) "
+                "VALUES (?, ?, ?, ?)",
+                (name, description, cost, is_premium),
+            )
+    database.commit()
     items = database.execute(
         """
         SELECT shop_items.id, shop_items.name, shop_items.emoji,
                shop_items.description, shop_items.tag_color, shop_items.cost,
-               shop_items.is_premium,
+               shop_items.is_premium, shop_items.item_type, shop_items.style_key,
                EXISTS (
                    SELECT 1 FROM user_shop_items
                    WHERE user_shop_items.user_id = ?
                      AND user_shop_items.item_id = shop_items.id
                ) AS is_owned
-        FROM shop_items ORDER BY shop_items.is_premium, shop_items.id
+        FROM shop_items ORDER BY shop_items.item_type, shop_items.is_premium,
+                                shop_items.id
         """,
         (g.user["id"],),
     ).fetchall()
@@ -937,6 +998,8 @@ def shop():
         coins=g.user["coins"],
         role_rank=ROLE_RANK[g.user["role"]],
         role_badges=ROLE_BADGES,
+        profile_background_styles=PROFILE_BACKGROUND_STYLES,
+        name_gradient_styles=NAME_GRADIENT_STYLES,
     )
 
 
@@ -971,7 +1034,8 @@ def select_shop_tag():
     database = get_db()
     database.execute("BEGIN IMMEDIATE")
     item = database.execute(
-        "SELECT name, tag_color, cost, is_premium FROM shop_items WHERE id = ?",
+        "SELECT name, tag_color, cost, is_premium, item_type, style_key "
+        "FROM shop_items WHERE id = ?",
         (item_id,),
     ).fetchone()
     if item is None:
@@ -980,6 +1044,20 @@ def select_shop_tag():
     if item["is_premium"]:
         database.rollback()
         return jsonify(error="Premium is coming soon."), 409
+    valid_style = (
+        item["item_type"] == "tag"
+        or (
+            item["item_type"] == "background"
+            and item["style_key"] in PROFILE_BACKGROUND_STYLES
+        )
+        or (
+            item["item_type"] == "name_gradient"
+            and item["style_key"] in NAME_GRADIENT_STYLES
+        )
+    )
+    if not valid_style:
+        database.rollback()
+        return jsonify(error="This cosmetic is not configured correctly."), 409
     owned = database.execute(
         "SELECT 1 FROM user_shop_items WHERE user_id = ? AND item_id = ?",
         (g.user["id"], item_id),
@@ -991,21 +1069,59 @@ def select_shop_tag():
         )
         if purchase.rowcount != 1:
             database.rollback()
-            return jsonify(error="You do not have enough coins for this tag."), 409
+            return jsonify(error="You do not have enough coins for this cosmetic."), 409
         database.execute(
             "INSERT INTO user_shop_items (user_id, item_id) VALUES (?, ?)",
             (g.user["id"], item_id),
         )
     tag = item["name"]
-    database.execute(
-        "UPDATE users SET custom_tag=?, custom_tag_color=? WHERE id=?",
-        (tag, item["tag_color"], g.user["id"]),
-    )
+    if item["item_type"] == "tag":
+        database.execute(
+            "UPDATE users SET custom_tag=?, custom_tag_color=? WHERE id=?",
+            (tag, item["tag_color"], g.user["id"]),
+        )
+    elif item["item_type"] == "background":
+        database.execute(
+            "UPDATE users SET profile_background=? WHERE id=?",
+            (item["style_key"], g.user["id"]),
+        )
+    else:
+        database.execute(
+            "UPDATE users SET name_gradient=? WHERE id=?",
+            (item["style_key"], g.user["id"]),
+        )
     coins = database.execute(
         "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
     ).fetchone()["coins"]
     database.commit()
-    return jsonify(tag=tag, coins=coins, purchased=owned is None)
+    return jsonify(
+        tag=tag,
+        name=tag,
+        item_type=item["item_type"],
+        style_key=item["style_key"],
+        coins=coins,
+        purchased=owned is None,
+    )
+
+
+@app.post("/api/shop/unequip")
+@login_required
+def unequip_shop_item():
+    data = request.get_json(silent=True) or {}
+    item_type = data.get("item_type") if isinstance(data, dict) else None
+    updates = {
+        "tag": "custom_tag = '', custom_tag_color = '#a8a8a8'",
+        "background": "profile_background = ''",
+        "name_gradient": "name_gradient = ''",
+    }
+    if not isinstance(item_type, str) or item_type not in updates:
+        return jsonify(error="Choose a valid cosmetic to remove."), 400
+    get_db().execute(
+        f"UPDATE users SET {updates[item_type]} WHERE id = ?",
+        (g.user["id"],),
+    )
+    get_db().commit()
+    return jsonify(result="Cosmetic removed.")
 
 
 @app.post("/api/shop/items")
@@ -1612,11 +1728,18 @@ def profile():
             return redirect(url_for("profile"))
     profile_user = get_db().execute(
         "SELECT id, username, role, bio, avatar_filename, banner_filename, "
-        "custom_tag, custom_tag_color, created_at "
+        "custom_tag, custom_tag_color, profile_background, name_gradient, created_at "
         "FROM users WHERE id = ?",
         (g.user["id"],),
     ).fetchone()
-    return render_template("profile.html", profile_user=profile_user, editable=True)
+    return render_template(
+        "profile.html",
+        profile_user=profile_user,
+        editable=True,
+        role_badges=ROLE_BADGES,
+        profile_background_styles=PROFILE_BACKGROUND_STYLES,
+        name_gradient_styles=NAME_GRADIENT_STYLES,
+    )
 
 
 @app.route("/settings", methods=["GET", "POST"])
@@ -1642,7 +1765,7 @@ def settings():
 def member_profile(username):
     profile_user = get_db().execute(
         "SELECT id, username, role, bio, avatar_filename, banner_filename, "
-        "custom_tag, custom_tag_color, created_at "
+        "custom_tag, custom_tag_color, profile_background, name_gradient, created_at "
         "FROM users WHERE username = ? COLLATE NOCASE",
         (username,),
     ).fetchone()
@@ -1652,6 +1775,9 @@ def member_profile(username):
         "profile.html",
         profile_user=profile_user,
         editable=profile_user["id"] == g.user["id"],
+        role_badges=ROLE_BADGES,
+        profile_background_styles=PROFILE_BACKGROUND_STYLES,
+        name_gradient_styles=NAME_GRADIENT_STYLES,
     )
 
 
@@ -1822,6 +1948,7 @@ def get_messages():
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
+               users.name_gradient,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -1947,6 +2074,7 @@ def send_message():
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
+               users.name_gradient,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -2154,7 +2282,7 @@ def get_presence():
     rows = get_db().execute(
         """
         SELECT id, username, role, avatar_filename, custom_tag,
-               custom_tag_color, last_seen_at
+               custom_tag_color, name_gradient, last_seen_at
         FROM users
         WHERE banned_at IS NULL
         ORDER BY
@@ -2580,24 +2708,62 @@ def run_staff_command():
     if command == "/role":
         if actor_rank < ROLE_RANK["Admin"]:
             return jsonify(error="Only Admins and above can change roles."), 403
-        if len(args) < 2:
-            return jsonify(error="Usage: /role <username> <Trial Mod|Moderator|Admin|Member>"), 400
-        role = " ".join(args[1:])
-        if role not in ROLE_NAMES or role == "Owner" or ROLE_RANK[role] >= actor_rank:
+        role_args = command_line.split()[1:]
+        if len(role_args) < 2:
+            return jsonify(
+                error="Usage: /role <username> <role> [1-7 trial days]"
+            ), 400
+        username = role_args[0]
+        role_parts = role_args[1:]
+        days = None
+        if role_parts[-1].isdigit():
+            days = int(role_parts.pop())
+        role = " ".join(role_parts)
+        if role not in ROLE_NAMES:
+            return jsonify(error="Choose a valid role."), 400
+        is_owner = g.user["role"] == "Owner"
+        if not is_owner and (
+            role == "Owner" or ROLE_RANK[role] >= actor_rank
+        ):
             return jsonify(error="You cannot assign that role."), 403
         target = database.execute(
-            "SELECT id, role FROM users WHERE username=? COLLATE NOCASE", (args[0],)
+            "SELECT id, role FROM users WHERE username=? COLLATE NOCASE",
+            (username,),
         ).fetchone()
         if target is None:
             return jsonify(error="User not found."), 404
-        if target["role"] == "Owner" or ROLE_RANK[target["role"]] >= actor_rank:
+        if is_owner and target["id"] == g.user["id"] and role != "Owner":
+            return jsonify(error="You cannot change your own Owner role."), 403
+        if not is_owner and (
+            target["role"] == "Owner" or ROLE_RANK[target["role"]] >= actor_rank
+        ):
             return jsonify(error="You can only manage users below your role."), 403
-        database.execute("UPDATE users SET role=? WHERE id=?", (role, target["id"]))
+        if is_owner and target["role"] == "Owner" and role != "Owner":
+            owners = database.execute(
+                "SELECT COUNT(*) AS count FROM users WHERE role = 'Owner'"
+            ).fetchone()["count"]
+            if owners <= 1:
+                return jsonify(error="The last Owner cannot be demoted."), 403
+        trial_mod_until = None
+        if role == "Trial Mod":
+            if days is None or not 1 <= days <= 7:
+                return jsonify(
+                    error="Usage: /role <username> Trial Mod <1-7 days>"
+                ), 400
+            trial_mod_until = (
+                datetime.now(timezone.utc) + timedelta(days=days)
+            ).isoformat(timespec="seconds")
+        elif days is not None:
+            return jsonify(error="Only Trial Mod roles accept a duration."), 400
+        database.execute(
+            "UPDATE users SET role=?, trial_mod_until=? WHERE id=?",
+            (role, trial_mod_until, target["id"]),
+        )
         database.commit()
         record_moderation_action(
-            target["id"], "role", f"changed {args[0]} to {role}"
+            target["id"], "role", f"changed {username} to {role}"
         )
-        return jsonify(result=f"{args[0]} is now {role}.")
+        return jsonify(result=f"{username} is now {role}.")
 
     if command == "/invite":
         if actor_rank < ROLE_RANK["Admin"]:
