@@ -1,4 +1,5 @@
 import hashlib
+import io
 import ipaddress
 import os
 import re
@@ -15,6 +16,7 @@ from urllib.parse import urljoin, urlsplit
 import click
 import requests
 from bs4 import BeautifulSoup
+from PIL import Image, UnidentifiedImageError
 from flask import (
     Flask,
     Response,
@@ -39,7 +41,7 @@ app.config.update(
         "THINKBABY_DATABASE",
         os.path.join(app.instance_path, "thinkbaby.sqlite3"),
     ),
-    MAX_CONTENT_LENGTH=16 * 1024,
+    MAX_CONTENT_LENGTH=11 * 1024 * 1024,
     PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 14,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -1114,18 +1116,36 @@ def create_emoji():
         return jsonify(error="Emoji names must be 2–24 letters, numbers, or underscores."), 400
     upload = request.files.get("emoji")
     if upload is None:
-        return jsonify(error="Choose a PNG or GIF emoji image."), 400
-    filename = secure_filename(upload.filename)
-    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if extension not in {"png", "gif", "webp"}:
-        return jsonify(error="Emoji images must be PNG, GIF, or WebP."), 400
+        return jsonify(error="Choose an emoji image file."), 400
     upload.stream.seek(0, 2)
     size = upload.stream.tell()
     upload.stream.seek(0)
     if size > 1024 * 1024:
         return jsonify(error="Emoji images must be 1 MB or smaller."), 400
-    stored_name = f"emoji-{uuid.uuid4().hex}.{extension}"
-    upload.save(os.path.join(app.config["UPLOAD_FOLDER"], stored_name))
+    try:
+        with Image.open(upload.stream) as image:
+            image.verify()
+        upload.stream.seek(0)
+        with Image.open(upload.stream) as image:
+            if image.width > 2048 or image.height > 2048:
+                return jsonify(error="Emoji images must be 2048 pixels or smaller on each side."), 400
+            image_format = image.format
+            if image_format not in Image.registered_extensions().values():
+                return jsonify(error="This image format is not supported."), 400
+            stored_name = f"emoji-{uuid.uuid4().hex}"
+            output = io.BytesIO()
+            if image_format in {"GIF", "WEBP", "PNG"}:
+                extension = image_format.lower()
+                upload.stream.seek(0)
+                output.write(upload.stream.read())
+            else:
+                extension = "png"
+                image.convert("RGBA").save(output, format="PNG")
+            stored_name = f"{stored_name}.{extension}"
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError):
+        return jsonify(error="The selected file is not a supported or readable image."), 400
+    with open(os.path.join(app.config["UPLOAD_FOLDER"], stored_name), "wb") as image_file:
+        image_file.write(output.getvalue())
     try:
         get_db().execute(
             "INSERT INTO custom_emojis (name, filename, created_by) VALUES (?, ?, ?)",
@@ -1133,6 +1153,7 @@ def create_emoji():
         )
         get_db().commit()
     except sqlite3.IntegrityError:
+        os.remove(os.path.join(app.config["UPLOAD_FOLDER"], stored_name))
         return jsonify(error="That emoji name is already in use."), 409
     return jsonify(name=name, url=url_for("uploaded_file", filename=stored_name)), 201
 

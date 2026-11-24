@@ -1,10 +1,12 @@
 import hashlib
+import io
 import os
 import sqlite3
 import tempfile
 import unittest
 
 import app as thinkbaby
+from PIL import Image
 from werkzeug.security import check_password_hash, generate_password_hash
 
 
@@ -136,6 +138,44 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["tag"], "☁️ Cozy")
+
+    def test_owner_can_create_emojis_from_image_formats(self):
+        for index, image_format in enumerate(("BMP", "JPEG", "GIF", "TIFF", "PNG")):
+            with self.subTest(image_format=image_format):
+                image_data = io.BytesIO()
+                Image.new("RGB", (128, 128), (index * 30, 80, 120)).save(
+                    image_data, format=image_format
+                )
+                image_data.seek(0)
+                response = self.client.post(
+                    "/api/emojis",
+                    data={
+                        "name": f"image{index}",
+                        "emoji": (image_data, f"source.{image_format.lower()}"),
+                    },
+                    headers={"X-CSRF-Token": "test-csrf-token"},
+                )
+                self.assertEqual(response.status_code, 201, response.get_json())
+                emoji = self.client.get(response.get_json()["url"])
+                try:
+                    self.assertEqual(emoji.status_code, 200)
+                    self.assertEqual(
+                        emoji.mimetype,
+                        "image/gif" if image_format == "GIF" else "image/png",
+                    )
+                finally:
+                    emoji.close()
+
+    def test_emoji_creator_rejects_non_image_files(self):
+        response = self.client.post(
+            "/api/emojis",
+            data={
+                "name": "notimage",
+                "emoji": (io.BytesIO(b"not an image"), "notes.txt"),
+            },
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 400)
 
     def test_member_can_submit_report(self):
         response = self.client.post(
