@@ -25,7 +25,28 @@
     .result { min-height:42px; border-radius:12px; padding:10px; color:#e4d8f1; background:#ffffff0b; font-size:13px; line-height:1.55; }
     .result:empty { display:none; }
     .error { min-height:18px; color:#ffb4b4; font-size:12px; }
-    @media(max-width:520px) { header { padding:13px 15px; } main { margin-top:22px; } }
+    .wager-controls { display:flex; flex-wrap:wrap; gap:6px; }
+    .wager-controls button { border:1px solid #625477; padding:7px 10px; color:#e4d8f1; background:#ffffff0b; font-size:11px; }
+    .session-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; margin:18px 0; }
+    .stat, .history { border:1px solid #514565; border-radius:14px; padding:12px; background:#1b1725; }
+    .stat span { display:block; color:#b7aec8; font-size:10px; text-transform:uppercase; letter-spacing:.06em; }
+    .stat strong { display:block; margin-top:5px; font-size:17px; }
+    .history { margin-top:16px; }
+    .history summary { cursor:pointer; font-weight:750; }
+    .history-list { display:grid; gap:6px; margin-top:10px; color:#d5c9e2; font-size:12px; }
+    .history-row { display:flex; justify-content:space-between; gap:10px; border-top:1px solid #ffffff12; padding-top:7px; }
+    .history-empty { color:#b7aec8; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #c084fc; outline-offset:2px; }
+    @media(max-width:600px) {
+      header { padding:12px 14px; }
+      main { margin-top:22px; }
+      .games { grid-template-columns:1fr; }
+      .game { min-height:0; }
+      .session-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      button { min-height:44px; }
+      input, select { font-size:16px; }
+    }
+    @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
   </style>
 </head>
 <body>
@@ -41,6 +62,13 @@
         <h2>🎰 Slots</h2>
         <p class="muted">Match a pair to win 2× your wager, or three of a kind to win 5×.</p>
         <label>Wager in coins<input id="slots-wager" type="number" min="1" max="1000" value="5"></label>
+        <div class="wager-controls" aria-label="Quick slot wagers">
+          <button type="button" data-wager-target="slots-wager" data-wager="1">1</button>
+          <button type="button" data-wager-target="slots-wager" data-wager="5">5</button>
+          <button type="button" data-wager-target="slots-wager" data-wager="10">10</button>
+          <button type="button" data-wager-target="slots-wager" data-wager="25">25</button>
+          <button type="button" data-wager-target="slots-wager" data-wager="max">Max</button>
+        </div>
         <button id="play-slots" type="button">Spin</button>
         <div class="result" id="slots-result" aria-live="polite"></div>
       </section>
@@ -49,6 +77,13 @@
         <p class="muted">Pick a side. A correct guess returns 2× your wager.</p>
         <label>Wager in coins<input id="coinflip-wager" type="number" min="1" max="1000" value="5"></label>
         <label>Side<select id="coinflip-choice"><option value="heads">Heads</option><option value="tails">Tails</option></select></label>
+        <div class="wager-controls" aria-label="Quick coin flip wagers">
+          <button type="button" data-wager-target="coinflip-wager" data-wager="1">1</button>
+          <button type="button" data-wager-target="coinflip-wager" data-wager="5">5</button>
+          <button type="button" data-wager-target="coinflip-wager" data-wager="10">10</button>
+          <button type="button" data-wager-target="coinflip-wager" data-wager="25">25</button>
+          <button type="button" data-wager-target="coinflip-wager" data-wager="max">Max</button>
+        </div>
         <button id="play-coinflip" type="button">Flip</button>
         <div class="result" id="coinflip-result" aria-live="polite"></div>
       </section>
@@ -56,6 +91,13 @@
         <h2>🃏 Blackjack</h2>
         <p class="muted">Hit or stand. The dealer stands on 17. Blackjack pays 3:2.</p>
         <label>Wager in coins<input id="blackjack-wager" type="number" min="1" max="1000" value="5"></label>
+        <div class="wager-controls" aria-label="Quick blackjack wagers">
+          <button type="button" data-wager-target="blackjack-wager" data-wager="1">1</button>
+          <button type="button" data-wager-target="blackjack-wager" data-wager="5">5</button>
+          <button type="button" data-wager-target="blackjack-wager" data-wager="10">10</button>
+          <button type="button" data-wager-target="blackjack-wager" data-wager="25">25</button>
+          <button type="button" data-wager-target="blackjack-wager" data-wager="max">Max</button>
+        </div>
         <button id="start-blackjack" type="button">Deal</button>
         <div class="result" id="blackjack-result" aria-live="polite"></div>
         <div class="hand-actions">
@@ -64,12 +106,84 @@
         </div>
       </section>
     </div>
+    <section class="session-summary" aria-label="This visit's game stats">
+      <div class="stat"><span>Rounds</span><strong id="stat-rounds">0</strong></div>
+      <div class="stat"><span>Wagered</span><strong id="stat-wagered">0</strong></div>
+      <div class="stat"><span>Returned</span><strong id="stat-returned">0</strong></div>
+      <div class="stat"><span>Net</span><strong id="stat-net">0</strong></div>
+    </section>
+    <details class="history">
+      <summary>Recent rounds</summary>
+      <div class="history-list" id="history-list"><span class="history-empty">Your recent rounds will appear here.</span></div>
+    </details>
     <div class="error" id="casino-error" role="alert"></div>
   </main>
   <script>
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const errorLine = document.getElementById("casino-error");
     let activeHand = null;
+    const recordedHands = new Set();
+    const sessionStats = { rounds:0, wagered:0, returned:0, history:[] };
+
+    document.querySelectorAll("[data-wager-target]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const input = document.getElementById(button.dataset.wagerTarget);
+        const amount = button.dataset.wager === "max"
+          ? Math.min(1000, Number(document.getElementById("wallet-balance").textContent))
+          : Number(button.dataset.wager);
+        input.value = amount;
+        input.dispatchEvent(new Event("input", { bubbles:true }));
+      });
+    });
+
+    function renderSessionStats() {
+      document.getElementById("stat-rounds").textContent = sessionStats.rounds;
+      document.getElementById("stat-wagered").textContent = sessionStats.wagered;
+      document.getElementById("stat-returned").textContent = sessionStats.returned;
+      const net = sessionStats.returned - sessionStats.wagered;
+      document.getElementById("stat-net").textContent = `${net > 0 ? "+" : ""}${net}`;
+      const history = document.getElementById("history-list");
+      history.replaceChildren();
+      if (!sessionStats.history.length) {
+        const empty = document.createElement("span");
+        empty.className = "history-empty";
+        empty.textContent = "Your recent rounds will appear here.";
+        history.append(empty);
+        return;
+      }
+      sessionStats.history.forEach((round) => {
+        const row = document.createElement("div");
+        row.className = "history-row";
+        const label = document.createElement("span");
+        label.textContent = `${round.game} · wager ${round.wager}`;
+        const result = document.createElement("strong");
+        result.textContent = `${round.payout ? `+${round.payout}` : "No payout"} · ${round.time}`;
+        row.append(label, result);
+        history.append(row);
+      });
+    }
+
+    function recordRound(game, wager, payout) {
+      sessionStats.rounds++;
+      sessionStats.wagered += wager;
+      sessionStats.returned += payout;
+      sessionStats.history.unshift({
+        game, wager, payout,
+        time:new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
+      });
+      sessionStats.history.length = Math.min(sessionStats.history.length, 8);
+      renderSessionStats();
+    }
+
+    function validWager(inputId) {
+      const input = document.getElementById(inputId);
+      const wager = Number(input.value);
+      if (!Number.isInteger(wager) || wager < 1 || wager > 1000) {
+        throw new Error("Wagers must be whole numbers from 1 to 1,000.");
+      }
+      return wager;
+    }
+
     function updateCoins(value) {
       document.getElementById("wallet-balance").textContent = value;
     }
@@ -85,27 +199,37 @@
     }
     document.getElementById("play-slots").addEventListener("click", async () => {
       errorLine.textContent = "";
+      const button = document.getElementById("play-slots");
+      button.disabled = true;
       try {
+        const wager = validWager("slots-wager");
         const data = await post("/api/casino/play", {
-          game:"slots", wager:Number(document.getElementById("slots-wager").value)
+          game:"slots", wager
         });
         updateCoins(data.result.coins);
         document.getElementById("slots-result").textContent =
           `${data.result.reels.join("  ")} · ${data.result.payout ? `Payout: ${data.result.payout} coins` : "No win this time."}`;
+        recordRound("Slots", wager, data.result.payout);
       } catch (error) { errorLine.textContent = error.message; }
+      finally { button.disabled = false; }
     });
     document.getElementById("play-coinflip").addEventListener("click", async () => {
       errorLine.textContent = "";
+      const button = document.getElementById("play-coinflip");
+      button.disabled = true;
       try {
+        const wager = validWager("coinflip-wager");
         const data = await post("/api/casino/play", {
           game:"coinflip",
-          wager:Number(document.getElementById("coinflip-wager").value),
+          wager,
           choice:document.getElementById("coinflip-choice").value
         });
         updateCoins(data.result.coins);
         document.getElementById("coinflip-result").textContent =
           `${data.result.outcome} · ${data.result.payout ? `You won ${data.result.payout} coins.` : "No win this time."}`;
+        recordRound("Coin flip", wager, data.result.payout);
       } catch (error) { errorLine.textContent = error.message; }
+      finally { button.disabled = false; }
     });
     function showHand(hand) {
       activeHand = hand && hand.status === "active" ? hand : null;
@@ -116,25 +240,47 @@
       document.getElementById("blackjack-hit").disabled = !activeHand;
       document.getElementById("blackjack-stand").disabled = !activeHand;
       document.getElementById("start-blackjack").disabled = Boolean(activeHand);
+      if (hand && hand.status === "completed" && !recordedHands.has(hand.id)) {
+        recordedHands.add(hand.id);
+        const payout = hand.result.includes("Blackjack")
+          ? hand.wager + Math.floor(hand.wager * 1.5)
+          : hand.result.includes("You win")
+            ? hand.wager * 2
+            : hand.result.includes("Push")
+              ? hand.wager
+              : 0;
+        recordRound("Blackjack", hand.wager, payout);
+      }
     }
     document.getElementById("start-blackjack").addEventListener("click", async () => {
       errorLine.textContent = "";
+      const button = document.getElementById("start-blackjack");
+      button.disabled = true;
       try {
         const data = await post("/api/casino/blackjack", {
-          wager:Number(document.getElementById("blackjack-wager").value)
+          wager:validWager("blackjack-wager")
         });
         updateCoins(data.coins);
         showHand(data.hand);
       } catch (error) { errorLine.textContent = error.message; }
+      finally { button.disabled = Boolean(activeHand); }
     });
     async function playBlackjack(action) {
       if (!activeHand) return;
       errorLine.textContent = "";
+      const hit = document.getElementById("blackjack-hit");
+      const stand = document.getElementById("blackjack-stand");
+      hit.disabled = true;
+      stand.disabled = true;
       try {
         const data = await post(`/api/casino/blackjack/${activeHand.id}`, {action});
         updateCoins(data.coins);
         showHand(data.hand);
       } catch (error) { errorLine.textContent = error.message; }
+      finally {
+        hit.disabled = !activeHand;
+        stand.disabled = !activeHand;
+      }
     }
     document.getElementById("blackjack-hit").addEventListener("click", () => playBlackjack("hit"));
     document.getElementById("blackjack-stand").addEventListener("click", () => playBlackjack("stand"));

@@ -338,6 +338,13 @@ def init_db():
                 CHECK (status IN ('active', 'completed')),
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
+        CREATE TABLE IF NOT EXISTS coin_tips (
+            id INTEGER PRIMARY KEY,
+            sender_id INTEGER NOT NULL REFERENCES users(id),
+            recipient_id INTEGER NOT NULL REFERENCES users(id),
+            amount INTEGER NOT NULL CHECK (amount > 0),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
         CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -492,6 +499,26 @@ def init_db():
         "UPDATE users SET avatar_filename = 'thinkbaby.png' "
         "WHERE avatar_filename = 'thinkbaby.gif'"
     )
+    database.commit()
+    database.execute("BEGIN IMMEDIATE")
+    for username in OWNER_USERNAMES:
+        migration_name = f"owner_coin_grant_100000_{username.casefold()}"
+        owner = database.execute(
+            "SELECT id FROM users WHERE username = ? COLLATE NOCASE AND role = 'Owner'",
+            (username,),
+        ).fetchone()
+        already_granted = database.execute(
+            "SELECT 1 FROM app_migrations WHERE name = ?", (migration_name,)
+        ).fetchone()
+        if owner is not None and already_granted is None:
+            database.execute(
+                "UPDATE users SET coins = coins + 100000 WHERE id = ?",
+                (owner["id"],),
+            )
+            database.execute(
+                "INSERT INTO app_migrations (name) VALUES (?)", (migration_name,)
+            )
+    database.commit()
     database.execute(
         "CREATE INDEX IF NOT EXISTS messages_channel_created_idx "
         "ON messages(channel_id, id)"
@@ -777,6 +804,7 @@ def fetch_page(url):
 def message_dict(row, viewer_id, viewer_role):
     return {
         "id": row["id"],
+        "user_id": row["user_id"],
         "username": row["username"],
         "role": row["role"],
         "role_badge": ROLE_BADGES[row["role"]],
@@ -1347,6 +1375,57 @@ def wallet():
     return jsonify(coins=g.user["coins"])
 
 
+@app.post("/api/tips")
+@login_required
+def send_tip():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(error="Choose a member and a tip amount."), 400
+    recipient_id = data.get("recipient_id")
+    amount = data.get("amount")
+    if (
+        not isinstance(recipient_id, int)
+        or isinstance(recipient_id, bool)
+        or not isinstance(amount, int)
+        or isinstance(amount, bool)
+        or not 1 <= amount <= 100000
+    ):
+        return jsonify(error="Tips must be a whole number from 1 to 100,000 coins."), 400
+    if recipient_id == g.user["id"]:
+        return jsonify(error="You cannot tip yourself."), 400
+
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    recipient = database.execute(
+        "SELECT id, username FROM users WHERE id = ? AND banned_at IS NULL",
+        (recipient_id,),
+    ).fetchone()
+    if recipient is None:
+        database.rollback()
+        return jsonify(error="That member is unavailable for tips."), 404
+    debit = database.execute(
+        "UPDATE users SET coins = coins - ? "
+        "WHERE id = ? AND coins >= ? AND banned_at IS NULL",
+        (amount, g.user["id"], amount),
+    )
+    if debit.rowcount != 1:
+        database.rollback()
+        return jsonify(error="You do not have enough coins for that tip."), 409
+    database.execute(
+        "UPDATE users SET coins = coins + ? WHERE id = ?",
+        (amount, recipient_id),
+    )
+    database.execute(
+        "INSERT INTO coin_tips (sender_id, recipient_id, amount) VALUES (?, ?, ?)",
+        (g.user["id"], recipient_id, amount),
+    )
+    database.commit()
+    balance = database.execute(
+        "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+    ).fetchone()["coins"]
+    return jsonify(coins=balance, recipient=recipient["username"], amount=amount), 201
+
+
 @app.post("/api/casino/play")
 @login_required
 def play_casino_game():
@@ -1736,6 +1815,8 @@ def profile():
         "profile.html",
         profile_user=profile_user,
         editable=True,
+        viewer_id=g.user["id"],
+        viewer_coins=g.user["coins"],
         role_badges=ROLE_BADGES,
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
@@ -1775,6 +1856,8 @@ def member_profile(username):
         "profile.html",
         profile_user=profile_user,
         editable=profile_user["id"] == g.user["id"],
+        viewer_id=g.user["id"],
+        viewer_coins=g.user["coins"],
         role_badges=ROLE_BADGES,
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
@@ -2838,13 +2921,21 @@ def init_owners():
         )
         if len(password) < 12:
             raise click.ClickException("Owner passwords must be at least 12 characters.")
-        accounts.append((username, generate_password_hash(password), "Owner"))
+        accounts.append((username, generate_password_hash(password), "Owner", 100000))
 
     try:
         database.execute("BEGIN IMMEDIATE")
         database.executemany(
-            "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+            "INSERT INTO users (username, password_hash, role, coins) "
+            "VALUES (?, ?, ?, ?)",
             accounts,
+        )
+        database.executemany(
+            "INSERT INTO app_migrations (name) VALUES (?)",
+            [
+                (f"owner_coin_grant_100000_{username.casefold()}",)
+                for username in missing_owners
+            ],
         )
         database.execute(
             "UPDATE users SET avatar_filename = 'thinkbaby.png' "

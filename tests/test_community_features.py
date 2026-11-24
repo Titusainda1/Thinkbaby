@@ -70,6 +70,66 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual([message["content"] for message in ideas], ["An idea"])
         self.assertEqual(general, [])
 
+    def test_tips_transfer_coins_and_reject_self_or_unaffordable_tips(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute("UPDATE users SET coins = 50 WHERE id = ?", (self.owner_id,))
+            database.commit()
+
+        tip = self.client.post(
+            "/api/tips",
+            json={"recipient_id": self.member_id, "amount": 20},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(tip.status_code, 201)
+        self.assertEqual(tip.get_json()["coins"], 30)
+        self.assertEqual(tip.get_json()["recipient"], "MemberOne")
+
+        self_tip = self.client.post(
+            "/api/tips",
+            json={"recipient_id": self.owner_id, "amount": 1},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        unaffordable = self.client.post(
+            "/api/tips",
+            json={"recipient_id": self.member_id, "amount": 31},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(self_tip.status_code, 400)
+        self.assertEqual(unaffordable.status_code, 409)
+        with thinkbaby.app.app_context():
+            balances = thinkbaby.get_db().execute(
+                "SELECT id, coins FROM users WHERE id IN (?, ?)",
+                (self.owner_id, self.member_id),
+            ).fetchall()
+            self.assertEqual({row["id"]: row["coins"] for row in balances}, {
+                self.owner_id: 30,
+                self.member_id: 20,
+            })
+
+    def test_owner_coin_grant_is_applied_once_per_configured_owner(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "INSERT INTO users (username, password_hash, role, coins) "
+                "VALUES (?, ?, 'Owner', 10)",
+                ("TungTung", generate_password_hash("test-password")),
+            )
+            database.commit()
+            thinkbaby.init_db()
+            database.execute(
+                "UPDATE users SET coins = 123 WHERE username = 'Titus'"
+            )
+            thinkbaby.init_db()
+            balances = database.execute(
+                "SELECT username, coins FROM users "
+                "WHERE username IN ('Titus', 'TungTung')"
+            ).fetchall()
+        self.assertEqual(
+            {row["username"]: row["coins"] for row in balances},
+            {"Titus": 123, "TungTung": 100010},
+        )
+
     def test_owner_can_update_member_role(self):
         response = self.client.post(
             "/api/roles",

@@ -22,9 +22,10 @@
       --mint: #a7f3d0;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 12% 0%, #43245c 0, transparent 34rem), radial-gradient(ellipse at 85% 70%, #163b43 0, transparent 35rem), #100e18; }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; background: radial-gradient(ellipse at 12% 0%, #43245c 0, transparent 34rem), radial-gradient(ellipse at 85% 70%, #163b43 0, transparent 35rem), #100e18; }
     button, input { font: inherit; }
     button { cursor: pointer; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid var(--accent-strong); outline-offset:2px; }
     .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; border-bottom: 1px solid #ffffff12; background: #101010e8; }
     .brand { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
     .brand-mark { width: 38px; height: 38px; object-fit: cover; border: 1px solid #777; border-radius: 12px; }
@@ -55,7 +56,7 @@
     .primary { border: 0; border-radius: 10px; padding: 10px 15px; color: #111; background: linear-gradient(135deg, #f4f4f4, #a8a8a8); font-size: 12px; font-weight: 750; }
     .primary:hover { filter: brightness(1.07); }
     .chat-panel { position: relative; }
-    .chat-feed { display: flex; flex: 1; flex-direction: column; gap: 15px; overflow-y: auto; padding: 20px 18px; scroll-behavior: smooth; }
+    .chat-feed { display: flex; flex: 1; flex-direction: column; gap: 15px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 20px 18px; }
     .welcome { margin: auto 0; padding: 22px 12px; color: var(--muted); text-align: center; }
     .welcome-mark { display: grid; width: 48px; height: 48px; place-items: center; margin: 0 auto 13px; border: 1px solid #ffffff35; border-radius: 16px; color: #e5e5e5; background: #ffffff14; font-size: 22px; }
     .welcome strong { display: block; margin-bottom: 5px; color: #e4e9f4; font-size: 14px; }
@@ -160,22 +161,48 @@
       .people-panel { grid-column: 3; grid-row: 1 / span 2; }
     }
     @media (max-width: 720px) {
-      .layout { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 11px; }
+      .layout { grid-template-columns: minmax(0, 1fr); height:auto; min-height:0; padding:10px 10px max(10px, env(safe-area-inset-bottom)); gap:11px; }
       .community-panel { grid-row: auto; min-height: 0; }
       .server-banner { min-height: 84px; }
       .channel-list { display: flex; overflow-x: auto; margin: -9px 0 0; }
       .channel-link { flex: 0 0 auto; }
       .sidebar-links { display: flex; flex-wrap: wrap; }
       .chat-panel { grid-column: 1; grid-row: auto; }
-      .chat-panel { min-height: 560px; }
+      .chat-panel { height:min(74vh,760px); height:min(74svh,760px); min-height:440px; }
       .people-panel { grid-column: 1; grid-row: auto; max-height: 420px; }
+      .chat-compose { padding-bottom:max(14px, env(safe-area-inset-bottom)); }
+      .chat-input { min-height:46px; font-size:16px; }
+      .send-button { min-height:46px; }
+      .tools-modal { right:10px; top:calc(72px + env(safe-area-inset-top)); max-height:calc(100dvh - 86px - env(safe-area-inset-top)); }
     }
     @media (max-width: 520px) {
-      .topbar { height: 64px; padding: 0 14px; }
+      .topbar { height:64px; padding:0 10px; }
       .identity { display: none; }
       .layout { height: auto; }
       .account-avatar { width: 32px; height: 32px; }
       .announcement { padding: 0 12px; }
+      .account { gap:6px; }
+      .logout { width:36px; min-height:40px; padding:6px; overflow:hidden; font-size:0; }
+      .logout::after { content:"↪"; font-size:16px; }
+      .wallet-pill { gap:3px; padding:5px 7px; }
+      .tools-button { width:34px; min-height:40px; }
+      .chat-feed { padding:14px 12px; }
+      .message { gap:8px; }
+      .avatar { width:34px; height:34px; flex-basis:34px; }
+      .message-text { padding:9px 11px; }
+    }
+    @media (max-width:380px) {
+      .brand { gap:7px; }
+      .brand-mark { width:32px; height:32px; border-radius:9px; }
+      .brand-name { font-size:16px; }
+      .brand-caption { display:none !important; }
+      .account { gap:4px; }
+      .tools-button { width:31px; padding:0; font-size:14px; }
+      .wallet-pill { padding:5px 6px; font-size:10px; }
+      .logout { width:32px; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
     }
   </style>
 </head>
@@ -378,6 +405,7 @@
     const roleRanks = {{ role_ranks|tojson }};
     const roleBadges = {{ role_badges|tojson }};
     const nameGradientStyles = {{ name_gradient_styles|tojson }};
+    const currentUserId = {{ user["id"] }};
     const channelSlug = {{ channel["slug"]|tojson }};
     const canSendMessages = {{ can_send_messages|tojson }};
     const feed = document.getElementById("chat-feed");
@@ -387,7 +415,8 @@
     const messageInput = document.getElementById("message-input");
     const commandPopup = document.getElementById("command-popup");
     let replyToId = null;
-    let firstLoad = true;
+    let loadingMessages = false;
+    let lastMessagesSnapshot = null;
     let customEmojis = null;
 
     function api(path, options = {}) {
@@ -396,10 +425,6 @@
     }
 
     function addMessage(message) {
-      if (firstLoad) {
-        feed.replaceChildren();
-        firstLoad = false;
-      }
       const article = document.createElement("article");
       article.className = "message";
       const avatar = document.createElement("span");
@@ -480,6 +505,40 @@
           chatError.textContent = response.ok ? "Report submitted." : (data.error || "Report failed.");
         });
         actions.append(report);
+        if (message.user_id !== currentUserId) {
+          const tip = document.createElement("button");
+          tip.className = "message-action";
+          tip.type = "button";
+          tip.textContent = "💝";
+          tip.setAttribute("aria-label", `Tip ${message.username}`);
+          tip.title = `Tip ${message.username}`;
+          tip.addEventListener("click", async () => {
+            const entered = window.prompt(`Tip ${message.username} from your coin balance. Enter a whole number from 1 to 100,000:`, "5");
+            if (entered === null) return;
+            const amount = Number(entered);
+            if (!Number.isInteger(amount) || amount < 1 || amount > 100000) {
+              chatError.textContent = "Tips must be a whole number from 1 to 100,000 coins.";
+              return;
+            }
+            tip.disabled = true;
+            try {
+              const response = await api("/api/tips", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ recipient_id: message.user_id, amount })
+              });
+              const data = await response.json();
+              if (!response.ok) throw new Error(data.error || "Tip could not be sent.");
+              document.getElementById("wallet-balance").textContent = data.coins;
+              chatError.textContent = `You tipped ${data.recipient} ${data.amount} coins.`;
+            } catch (error) {
+              chatError.textContent = error.message || "Tip could not be sent.";
+            } finally {
+              tip.disabled = false;
+            }
+          });
+          actions.append(tip);
+        }
         if (canSendMessages) {
           const reply = document.createElement("button");
           reply.className = "message-action";
@@ -535,13 +594,17 @@
     }
 
     async function loadMessages() {
+      if (loadingMessages) return;
+      loadingMessages = true;
       try {
         if (customEmojis === null) customEmojis = await loadEmojis();
         const response = await api(`/api/messages?channel=${encodeURIComponent(channelSlug)}`);
         if (!response.ok) throw new Error("Chat could not be refreshed.");
         const data = await response.json();
+        const snapshot = JSON.stringify(data.messages);
+        if (snapshot === lastMessagesSnapshot) return;
+        lastMessagesSnapshot = snapshot;
         feed.replaceChildren();
-        firstLoad = false;
         if (data.messages.length === 0) {
           const welcome = document.createElement("div");
           welcome.className = "welcome";
@@ -550,9 +613,10 @@
           return;
         }
         data.messages.forEach(addMessage);
-        feed.scrollTop = feed.scrollHeight;
       } catch (error) {
         chatError.textContent = error.message || "Chat connection interrupted. Retrying…";
+      } finally {
+        loadingMessages = false;
       }
     }
 
@@ -1099,8 +1163,14 @@
 
     refreshPresence();
     loadMessages();
-    window.setInterval(loadMessages, 2500);
-    window.setInterval(refreshPresence, 10000);
+    window.setInterval(() => { if (!document.hidden) loadMessages(); }, 5000);
+    window.setInterval(() => { if (!document.hidden) refreshPresence(); }, 10000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        loadMessages();
+        refreshPresence();
+      }
+    });
   </script>
 </body>
 </html>

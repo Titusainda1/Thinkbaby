@@ -45,7 +45,22 @@
     .notice.success { color: #e5e5e5; background: #ffffff12; }
     .notice.error { color: #ffc9c9; background: #8d292933; }
     .count { margin-top: 6px; color: #888; font-size: 10px; text-align: right; }
-    @media (max-width: 520px) { .topbar { padding: 0 14px; } .banner { height: 145px; } .profile-content { padding: 0 18px 22px; } }
+    .tip-box { display:grid; gap:10px; margin:22px 0 4px; border:1px solid #625477; border-radius:14px; padding:14px; background:#ffffff0b; }
+    .tip-box p { margin:0; color:#c4c4c4; font-size:12px; line-height:1.5; }
+    .tip-controls { display:flex; flex-wrap:wrap; gap:7px; }
+    .tip-controls input { width:120px; min-width:0; border:1px solid #494949; border-radius:9px; padding:10px; color:#f1f1f1; background:#101010; font:inherit; }
+    .tip-controls button[data-tip-amount] { border:1px solid #625477; color:#eee; background:#ffffff0b; }
+    .tip-status { min-height:18px; font-size:12px; }
+    .tip-status.error { color:#ffc9c9; }
+    .tip-status.success { color:#a7f3d0; }
+    @media (max-width: 520px) {
+      .topbar { padding:0 12px; }
+      .banner { height:145px; }
+      .profile-content { padding:0 18px 22px; }
+      .back { padding:8px; font-size:11px; }
+      button { min-height:44px; }
+      .tip-controls input { flex:1; font-size:16px; }
+    }
   </style>
 </head>
 <body>
@@ -75,6 +90,23 @@
         {% for category, message in get_flashed_messages(with_categories=true) %}
         <div class="notice {{ category }}" role="status">{{ message }}</div>
         {% endfor %}
+        {% if not editable %}
+        <section class="tip-box" aria-label="Tip this member">
+          <strong>💝 Send a tip</strong>
+          <p>Send coins to {{ profile_user["username"] }} from your balance. Tips have no cash value.</p>
+          <p>Your balance: <strong id="profile-wallet">{{ viewer_coins }}</strong> coins</p>
+          <form id="profile-tip-form">
+            <div class="tip-controls">
+              <input id="tip-amount" type="number" min="1" max="100000" step="1" value="5" required aria-label="Tip amount in coins">
+              <button type="button" data-tip-amount="5">5</button>
+              <button type="button" data-tip-amount="10">10</button>
+              <button type="button" data-tip-amount="25">25</button>
+              <button type="submit">Send tip</button>
+            </div>
+          </form>
+          <div class="tip-status" id="tip-status" role="status" aria-live="polite"></div>
+        </section>
+        {% endif %}
         {% if editable %}
         <form method="post" action="{{ url_for('profile') }}" enctype="multipart/form-data">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -99,5 +131,48 @@
       </div>
     </section>
   </main>
+  {% if not editable %}
+  <script>
+    const tipForm = document.getElementById("profile-tip-form");
+    const tipAmount = document.getElementById("tip-amount");
+    const tipStatus = document.getElementById("tip-status");
+    document.querySelectorAll("[data-tip-amount]").forEach((button) => {
+      button.addEventListener("click", () => { tipAmount.value = button.dataset.tipAmount; });
+    });
+    tipForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const amount = Number(tipAmount.value);
+      if (!Number.isInteger(amount) || amount < 1 || amount > 100000) {
+        tipStatus.className = "tip-status error";
+        tipStatus.textContent = "Choose a whole number from 1 to 100,000 coins.";
+        return;
+      }
+      const submit = tipForm.querySelector("button[type=submit]");
+      submit.disabled = true;
+      tipStatus.className = "tip-status";
+      tipStatus.textContent = "";
+      try {
+        const response = await fetch("/api/tips", {
+          method:"POST",
+          headers:{
+            "Content-Type":"application/json",
+            "X-CSRF-Token":document.querySelector('meta[name="csrf-token"]').content
+          },
+          body:JSON.stringify({recipient_id:{{ profile_user["id"] }}, amount})
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Tip could not be sent.");
+        document.getElementById("profile-wallet").textContent = data.coins;
+        tipStatus.className = "tip-status success";
+        tipStatus.textContent = `You tipped ${data.recipient} ${data.amount} coins.`;
+      } catch (error) {
+        tipStatus.className = "tip-status error";
+        tipStatus.textContent = error.message || "Tip could not be sent.";
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+  {% endif %}
 </body>
 </html>

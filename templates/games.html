@@ -21,19 +21,41 @@
     button.primary { border:0; color:#171321; background:linear-gradient(135deg,#f0abfc,#a7f3d0); font-weight:800; }
     button:disabled { opacity:.45; cursor:not-allowed; }
     .error { min-height:20px; color:#ffb4b4; font-size:12px; }
+    .challenge-tools { display:grid; grid-template-columns:minmax(180px,2fr) repeat(2,minmax(140px,1fr)); gap:9px; margin:16px 0 10px; }
+    .challenge-tools input, .challenge-tools select { width:100%; min-width:0; border:1px solid #514565; border-radius:11px; padding:10px; color:#f4eaff; background:#171321; font:inherit; }
+    .challenge-tools label { display:grid; gap:5px; }
+    .challenge-refresh { display:flex; flex-wrap:wrap; align-items:center; gap:10px; grid-column:1/-1; color:#b7aec8; font-size:12px; }
+    .challenge-refresh label { display:flex; align-items:center; gap:6px; }
     .challenge-list { display:grid; gap:14px; }
     .challenge { border:1px solid #594d6e; border-radius:20px; padding:16px; background:linear-gradient(145deg,#282037,#171321); }
+    .challenge[hidden] { display:none; }
     .challenge-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:9px; }
     .challenge-actions { display:flex; gap:7px; }
     .board { display:grid; grid-template-columns:repeat(8,minmax(28px,54px)); width:fit-content; margin:14px auto 4px; overflow:hidden; border:3px solid #6f5f82; border-radius:12px; }
-    .square { display:grid; width:min(11vw,54px); height:min(11vw,54px); place-items:center; border:0; border-radius:0; padding:0; font-size:clamp(20px,5vw,36px); }
+    .board.flipped, .board.flipped .square { transform:rotate(180deg); }
+    .square { display:grid; width:min(11vw,54px); height:min(11vw,54px); place-items:center; border:0; border-radius:0; padding:0; font-size:clamp(20px,5vw,36px); touch-action:manipulation; }
     .square.light { background:#eee2d0; } .square.dark { background:#806b91; }
     .square.selected { box-shadow:inset 0 0 0 4px #a7f3d0; }
     .piece.white { color:#fff; text-shadow:0 1px 3px #20182d; }
     .piece.black { color:#20182d; text-shadow:0 1px 2px #fff8; }
     .board-status { min-height:18px; color:#d5c9e2; text-align:center; font-size:12px; }
     .empty { border:1px dashed #514565; border-radius:16px; padding:22px; color:#b7aec8; text-align:center; }
-    @media(max-width:520px) { header { padding:13px 15px; } .challenge-form { align-items:stretch; flex-direction:column; } }
+    button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #c084fc; outline-offset:2px; }
+    @media(max-width:600px) {
+      header { padding:12px 14px; }
+      main { margin:22px auto; }
+      .challenge-form { align-items:stretch; flex-direction:column; }
+      .challenge-tools { grid-template-columns:1fr; }
+      .challenge-refresh { grid-column:auto; }
+      .challenge { padding:12px; }
+      .challenge-head { align-items:flex-start; }
+      .challenge-actions { width:100%; }
+      .challenge-actions button { flex:1; }
+      .square { width:min(calc((100vw - 56px) / 8),54px); height:min(calc((100vw - 56px) / 8),54px); font-size:clamp(18px,7vw,34px); }
+      button { min-height:44px; }
+      .challenge-tools input, .challenge-tools select { font-size:16px; }
+    }
+    @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
   </style>
 </head>
 <body>
@@ -56,6 +78,33 @@
       </label>
       <button class="primary" type="submit">Send challenge</button>
     </form>
+    <section class="challenge-tools" aria-label="Filter game challenges">
+      <label>Search players
+        <input id="challenge-search" type="search" placeholder="Find a player" autocomplete="off">
+      </label>
+      <label>Game
+        <select id="challenge-game-filter">
+          <option value="all">All games</option>
+          <option value="chess">Chess</option>
+          <option value="checkers">Checkers</option>
+        </select>
+      </label>
+      <label>Status
+        <select id="challenge-status-filter">
+          <option value="all">All challenges</option>
+          <option value="pending">Pending</option>
+          <option value="your-turn">Your turn</option>
+          <option value="waiting">Waiting on opponent</option>
+          <option value="completed">Completed</option>
+        </select>
+      </label>
+      <div class="challenge-refresh">
+        <button type="button" id="refresh-challenges">Refresh now</button>
+        <label><input id="auto-refresh" type="checkbox" checked> Auto-refresh every 5 seconds</label>
+        <label><input id="rotate-board" type="checkbox" checked> Rotate board for my side</label>
+        <span id="last-updated" aria-live="polite">Not refreshed yet</span>
+      </div>
+    </section>
     <div class="error" id="games-error" role="alert"></div>
     <section class="challenge-list" id="challenge-list" aria-live="polite"></section>
   </main>
@@ -66,6 +115,8 @@
     const errorLine = document.getElementById("games-error");
     let selectedGameId = null;
     let selectedSquare = null;
+    let currentChallenges = [];
+    let refreshInProgress = false;
     const chessPieces = {
       wK:"♔", wQ:"♕", wR:"♖", wB:"♗", wN:"♘", wP:"♙",
       bK:"♚", bQ:"♛", bR:"♜", bB:"♝", bN:"♞", bP:"♟"
@@ -91,6 +142,7 @@
       const board = document.createElement("div");
       board.className = "board";
       const mySide = challenge.challenger_id === currentUserId ? "white" : "black";
+      board.classList.toggle("flipped", document.getElementById("rotate-board").checked && mySide === "black");
       const canMove = challenge.status === "active" && challenge.turn_user_id === currentUserId;
       challenge.board_state.board.forEach((row, rowIndex) => row.forEach((piece, colIndex) => {
         const square = document.createElement("button");
@@ -155,6 +207,10 @@
       challenges.forEach((challenge) => {
         const card = document.createElement("article");
         card.className = "challenge";
+        card.dataset.game = challenge.game;
+        card.dataset.status = challenge.status;
+        card.dataset.turn = challenge.turn_user_id === currentUserId ? "mine" : "opponent";
+        card.dataset.players = `${challenge.challenger_name} ${challenge.challenged_name}`.toLowerCase();
         const head = document.createElement("div");
         head.className = "challenge-head";
         const title = document.createElement("strong");
@@ -186,14 +242,48 @@
         list.append(card);
       });
     }
+    function filterChallenges() {
+      const query = document.getElementById("challenge-search").value.trim().toLowerCase();
+      const game = document.getElementById("challenge-game-filter").value;
+      const status = document.getElementById("challenge-status-filter").value;
+      list.querySelectorAll(".challenge").forEach((card) => {
+        const statusMatch = status === "all" ||
+          (status === "pending" && card.dataset.status === "pending") ||
+          (status === "completed" && card.dataset.status === "completed") ||
+          (status === "your-turn" && card.dataset.status === "active" && card.dataset.turn === "mine") ||
+          (status === "waiting" && card.dataset.status === "active" && card.dataset.turn === "opponent");
+        card.hidden = !(statusMatch &&
+          (game === "all" || card.dataset.game === game) &&
+          card.dataset.players.includes(query));
+      });
+    }
+
     async function refreshChallenges() {
+      if (refreshInProgress) return;
+      refreshInProgress = true;
       try {
         const data = await request("/api/games/challenges");
-        renderChallenges(data.challenges);
+        currentChallenges = data.challenges;
+        renderChallenges(currentChallenges);
+        filterChallenges();
+        errorLine.textContent = "";
+        document.getElementById("last-updated").textContent =
+          `Updated ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"})}`;
       } catch (error) { errorLine.textContent = error.message; }
+      finally { refreshInProgress = false; }
     }
+    document.getElementById("challenge-search").addEventListener("input", filterChallenges);
+    document.getElementById("challenge-game-filter").addEventListener("change", filterChallenges);
+    document.getElementById("challenge-status-filter").addEventListener("change", filterChallenges);
+    document.getElementById("rotate-board").addEventListener("change", () => {
+      renderChallenges(currentChallenges);
+      filterChallenges();
+    });
+    document.getElementById("refresh-challenges").addEventListener("click", refreshChallenges);
     document.getElementById("challenge-form").addEventListener("submit", async (event) => {
       event.preventDefault();
+      const submitButton = document.getElementById("challenge-form").querySelector("button[type=submit]");
+      submitButton.disabled = true;
       errorLine.textContent = "";
       try {
         await request("/api/games/challenges", {
@@ -202,9 +292,14 @@
         });
         await refreshChallenges();
       } catch (error) { errorLine.textContent = error.message; }
+      finally { submitButton.disabled = false; }
     });
     refreshChallenges();
-    window.setInterval(refreshChallenges, 5000);
+    window.setInterval(() => {
+      if (document.getElementById("auto-refresh").checked && document.visibilityState === "visible") {
+        refreshChallenges();
+      }
+    }, 5000);
   </script>
 </body>
 </html>
