@@ -107,28 +107,122 @@ class CommunityFeaturesTest(unittest.TestCase):
                 self.member_id: 20,
             })
 
-    def test_owner_coin_grant_is_applied_once_per_configured_owner(self):
+    def test_coin_and_shop_migrations_apply_once_without_removing_items(self):
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
             database.execute(
-                "INSERT INTO users (username, password_hash, role, coins) "
-                "VALUES (?, ?, 'Owner', 10)",
-                ("TungTung", generate_password_hash("test-password")),
+                "DELETE FROM app_migrations WHERE name IN "
+                "('everyone_coin_balance_1000_v1', 'shop_prices_2000_5000_v1')"
+            )
+            database.execute(
+                "UPDATE users SET coins = 73, avatar_filename = ?, "
+                "banner_filename = ? WHERE id = ?",
+                ("avatar-titus.webp", "banner-titus.webp", self.owner_id),
+            )
+            database.execute(
+                "UPDATE users SET coins = 29 WHERE id = ?", (self.member_id,)
+            )
+            legacy_item_id = database.execute(
+                "INSERT INTO shop_items (name, description, cost) "
+                "VALUES ('Legacy sticker', 'Keep this item', 25)"
+            ).lastrowid
+            database.execute(
+                "INSERT INTO user_shop_items (user_id, item_id) VALUES (?, ?)",
+                (self.owner_id, legacy_item_id),
+            )
+            database.execute(
+                "INSERT INTO custom_emojis (name, filename, created_by) "
+                "VALUES ('legacy_sticker', 'legacy-sticker.png', ?)",
+                (self.owner_id,),
             )
             database.commit()
             thinkbaby.init_db()
+            first_owner_coins = database.execute(
+                "SELECT coins FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()["coins"]
             database.execute(
-                "UPDATE users SET coins = 123 WHERE username = 'Titus'"
+                "UPDATE users SET coins = 1234 WHERE id = ?", (self.owner_id,)
             )
+            database.execute(
+                "UPDATE shop_items SET cost = 3200 WHERE id = ?", (legacy_item_id,)
+            )
+            database.commit()
             thinkbaby.init_db()
-            balances = database.execute(
-                "SELECT username, coins FROM users "
-                "WHERE username IN ('Titus', 'TungTung')"
-            ).fetchall()
-        self.assertEqual(
-            {row["username"]: row["coins"] for row in balances},
-            {"Titus": 123, "TungTung": 100010},
+            owner = database.execute(
+                "SELECT coins, avatar_filename, banner_filename FROM users WHERE id = ?",
+                (self.owner_id,),
+            ).fetchone()
+            member_coins = database.execute(
+                "SELECT coins FROM users WHERE id = ?", (self.member_id,)
+            ).fetchone()["coins"]
+            item_cost = database.execute(
+                "SELECT cost FROM shop_items WHERE id = ?", (legacy_item_id,)
+            ).fetchone()["cost"]
+            ownership_count = database.execute(
+                "SELECT COUNT(*) FROM user_shop_items WHERE user_id = ? AND item_id = ?",
+                (self.owner_id, legacy_item_id),
+            ).fetchone()[0]
+            sticker_count = database.execute(
+                "SELECT COUNT(*) FROM custom_emojis WHERE name = 'legacy_sticker'"
+            ).fetchone()[0]
+            new_backgrounds = database.execute(
+                "SELECT COUNT(*) FROM shop_items WHERE item_type = 'background' "
+                "AND style_key IN ('forest', 'rose', 'cosmic')"
+            ).fetchone()[0]
+            new_gradients = database.execute(
+                "SELECT COUNT(*) FROM shop_items WHERE item_type = 'name_gradient' "
+                "AND style_key IN ('berry', 'galaxy')"
+            ).fetchone()[0]
+        self.assertEqual(first_owner_coins, 1000)
+        self.assertEqual(owner["coins"], 1234)
+        self.assertEqual(owner["avatar_filename"], "avatar-titus.webp")
+        self.assertEqual(owner["banner_filename"], "banner-titus.webp")
+        self.assertEqual(member_coins, 1000)
+        self.assertEqual(item_cost, 3200)
+        self.assertEqual(ownership_count, 1)
+        self.assertEqual(sticker_count, 1)
+        self.assertEqual(new_backgrounds, 3)
+        self.assertEqual(new_gradients, 2)
+
+    def test_legacy_profile_uploads_copy_without_overwriting_existing_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            legacy_uploads = os.path.join(temp_dir, "legacy", "uploads")
+            persistent_uploads = os.path.join(temp_dir, "persistent", "uploads")
+            os.makedirs(legacy_uploads)
+            os.makedirs(persistent_uploads)
+            with open(os.path.join(legacy_uploads, "avatar.png"), "wb") as file:
+                file.write(b"saved avatar")
+            with open(os.path.join(legacy_uploads, "banner.png"), "wb") as file:
+                file.write(b"old banner")
+            with open(os.path.join(persistent_uploads, "banner.png"), "wb") as file:
+                file.write(b"persistent banner")
+
+            thinkbaby.preserve_legacy_uploads(legacy_uploads, persistent_uploads)
+
+            with open(os.path.join(persistent_uploads, "avatar.png"), "rb") as file:
+                copied_avatar = file.read()
+            with open(os.path.join(persistent_uploads, "banner.png"), "rb") as file:
+                existing_banner = file.read()
+        self.assertEqual(copied_avatar, b"saved avatar")
+        self.assertEqual(existing_banner, b"persistent banner")
+
+    def test_new_registrations_start_with_1000_coins(self):
+        client = self.create_anonymous_client()
+        response = client.post(
+            "/register",
+            data={
+                "csrf_token": "register-csrf-token",
+                "username": "NewMember",
+                "password": "a-long-enough-password",
+            },
+            follow_redirects=True,
         )
+        self.assertEqual(response.status_code, 200)
+        with thinkbaby.app.app_context():
+            coins = thinkbaby.get_db().execute(
+                "SELECT coins FROM users WHERE username = 'NewMember'"
+            ).fetchone()["coins"]
+        self.assertEqual(coins, 1000)
 
     def test_owner_can_update_member_role(self):
         response = self.client.post(
@@ -299,7 +393,7 @@ class CommunityFeaturesTest(unittest.TestCase):
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
             database.execute(
-                "UPDATE users SET coins = 300 WHERE id = ?", (self.owner_id,)
+                "UPDATE users SET coins = 10000 WHERE id = ?", (self.owner_id,)
             )
             background_id = database.execute(
                 "SELECT id FROM shop_items "
@@ -695,7 +789,7 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(games.status_code, 200)
         self.assertIn(b"Chess", games.data)
         self.assertEqual(shop.status_code, 200)
-        self.assertIn(b"25 coins", shop.data)
+        self.assertIn(b"2000 coins", shop.data)
 
     def test_direct_messages_are_private_and_can_be_filtered_per_user(self):
         owner_dm = self.client.post(

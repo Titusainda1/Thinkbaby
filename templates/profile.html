@@ -20,19 +20,27 @@
     .profile-card.profile-background-aurora { background: linear-gradient(140deg,#163d51,#382b55,#17443e); }
     .profile-card.profile-background-sunset { background: linear-gradient(140deg,#623047,#8e5637,#49345f); }
     .profile-card.profile-background-midnight { background: linear-gradient(140deg,#111827,#292447,#132832); }
+    .profile-card.profile-background-forest { background: linear-gradient(140deg,#163a31,#23634f,#284737); }
+    .profile-card.profile-background-rose { background: linear-gradient(140deg,#742e48,#a65369,#5b375b); }
+    .profile-card.profile-background-cosmic { background: linear-gradient(140deg,#11172e,#42265d,#1b4960); }
     .banner { height: 190px; background: linear-gradient(0deg, #0009, #0001), url("{% if profile_user['banner_filename'] %}{{ url_for('uploaded_file', filename=profile_user['banner_filename']) }}{% else %}{{ url_for('static', filename='thinkbaby.png') }}{% endif %}") center 35% / cover; }
     .profile-content { position: relative; padding: 0 26px 26px; background: #1a1a1acc; }
     .profile-background-aurora .profile-content { background: linear-gradient(135deg,#163d51dd,#382b55dd,#17443edd); }
     .profile-background-sunset .profile-content { background: linear-gradient(135deg,#623047dd,#8e5637dd,#49345fdd); }
     .profile-background-midnight .profile-content { background: linear-gradient(135deg,#111827ee,#292447ee,#132832ee); }
+    .profile-background-forest .profile-content { background: linear-gradient(135deg,#163a31dd,#23634fdd,#284737dd); }
+    .profile-background-rose .profile-content { background: linear-gradient(135deg,#742e48dd,#a65369dd,#5b375bdd); }
+    .profile-background-cosmic .profile-content { background: linear-gradient(135deg,#11172eee,#42265dee,#1b4960ee); }
     .avatar { display: grid; width: 94px; height: 94px; place-items: center; overflow: hidden; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
     .avatar img { width: 100%; height: 100%; object-fit: cover; }
     h1 { margin: 13px 0 4px; font-size: 25px; letter-spacing: -.04em; }
     @keyframes gradientFlow { to { background-position: 250% center; } }
-    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
+    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean, .name-gradient-berry, .name-gradient-galaxy { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
     .name-gradient-aurora { background-image:linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc); }
     .name-gradient-sunset { background-image:linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185); }
     .name-gradient-ocean { background-image:linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399); }
+    .name-gradient-berry { background-image:linear-gradient(90deg,#f472b6,#a78bfa,#facc15,#f472b6); }
+    .name-gradient-galaxy { background-image:linear-gradient(90deg,#818cf8,#e879f9,#67e8f9,#818cf8); }
     .role { display: inline-flex; border: 1px solid #555; border-radius: 999px; padding: 4px 9px; color: #d3d3d3; font-size: 11px; }
     .bio { margin: 22px 0; color: #c4c4c4; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
     label { display: block; margin: 20px 0 7px; color: #d4d4d4; font-size: 12px; font-weight: 700; }

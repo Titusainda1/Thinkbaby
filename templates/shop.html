@@ -28,11 +28,16 @@
     .profile-background-aurora { background:linear-gradient(130deg,#143c50,#422d5e,#164b49); }
     .profile-background-sunset { background:linear-gradient(130deg,#6e3045,#9a5a35,#563a74); }
     .profile-background-midnight { background:linear-gradient(130deg,#101728,#2d2650,#142b35); }
+    .profile-background-forest { background:linear-gradient(130deg,#163a31,#23634f,#284737); }
+    .profile-background-rose { background:linear-gradient(130deg,#742e48,#a65369,#5b375b); }
+    .profile-background-cosmic { background:linear-gradient(130deg,#11172e,#42265d,#1b4960); }
     @keyframes gradientFlow { to { background-position: 250% center; } }
-    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
+    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean, .name-gradient-berry, .name-gradient-galaxy { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
     .name-gradient-aurora { background-image:linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc); }
     .name-gradient-sunset { background-image:linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185); }
     .name-gradient-ocean { background-image:linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399); }
+    .name-gradient-berry { background-image:linear-gradient(90deg,#f472b6,#a78bfa,#facc15,#f472b6); }
+    .name-gradient-galaxy { background-image:linear-gradient(90deg,#818cf8,#e879f9,#67e8f9,#818cf8); }
     .owner-tools { display:grid; gap:8px; margin:18px 0; border:1px solid #454545; border-radius:14px; padding:14px; background:#181818; }
     .owner-tools input { border:1px solid #4a4a4a; border-radius:8px; padding:9px; color:#eee; background:#101010; }
     #shop-error { min-height:18px; color:#ffc4c4; font-size:12px; }
@@ -79,7 +84,7 @@
       <strong>👑 Owner tag creator</strong>
       <input name="name" placeholder="Tag name" maxlength="30" required>
       <input name="description" placeholder="Description" maxlength="160">
-      <input name="cost" type="number" min="0" max="1000000" value="25" placeholder="Cost in coins" required>
+      <input name="cost" type="number" min="2000" max="5000" value="2500" placeholder="Cost in coins" required>
       <input name="tag_color" type="color" value="#a8a8a8" aria-label="Tag color">
       <label><input name="is_premium" type="checkbox"> Premium</label>
       <button type="submit">Add customizable tag</button>

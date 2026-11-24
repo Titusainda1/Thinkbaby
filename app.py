@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import sqlite3
 import time
@@ -37,20 +38,47 @@ from werkzeug.utils import secure_filename
 
 app = Flask(__name__, instance_relative_config=True)
 os.makedirs(app.instance_path, exist_ok=True)
+database_path = os.environ.get(
+    "THINKBABY_DATABASE",
+    os.path.join(app.instance_path, "thinkbaby.sqlite3"),
+)
 app.config.update(
-    DATABASE=os.environ.get(
-        "THINKBABY_DATABASE",
-        os.path.join(app.instance_path, "thinkbaby.sqlite3"),
-    ),
+    DATABASE=database_path,
     MAX_CONTENT_LENGTH=11 * 1024 * 1024,
     PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 14,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("THINKBABY_HTTPS") == "1",
-    UPLOAD_FOLDER=os.path.join(app.instance_path, "uploads"),
+    UPLOAD_FOLDER=os.environ.get(
+        "THINKBABY_UPLOAD_FOLDER",
+        os.path.join(os.path.dirname(os.path.abspath(database_path)), "uploads"),
+    ),
 )
 app.secret_key = os.environ.get("THINKBABY_SECRET_KEY") or secrets.token_hex(32)
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
+
+def preserve_legacy_uploads(legacy_folder, upload_folder):
+    if (
+        os.path.abspath(legacy_folder) == os.path.abspath(upload_folder)
+        or not os.path.isdir(legacy_folder)
+    ):
+        return
+    for filename in os.listdir(legacy_folder):
+        source = os.path.join(legacy_folder, filename)
+        destination = os.path.join(upload_folder, filename)
+        if (
+            not os.path.islink(source)
+            and os.path.isfile(source)
+            and not os.path.exists(destination)
+        ):
+            shutil.copy2(source, destination)
+
+
+preserve_legacy_uploads(
+    os.path.join(app.instance_path, "uploads"),
+    app.config["UPLOAD_FOLDER"],
+)
 
 REQUEST_TIMEOUT = (5, 15)
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -89,15 +117,22 @@ DEFAULT_PRIVATE_CHANNELS = (
     ("links", "Links", "Owner-only links and resources.", 1, 0),
     ("rules", "Rules", "Community rules and expectations.", 0, 1),
 )
-PROFILE_BACKGROUND_STYLES = {"aurora", "sunset", "midnight"}
-NAME_GRADIENT_STYLES = {"aurora", "sunset", "ocean"}
+PROFILE_BACKGROUND_STYLES = {
+    "aurora", "sunset", "midnight", "forest", "rose", "cosmic"
+}
+NAME_GRADIENT_STYLES = {"aurora", "sunset", "ocean", "berry", "galaxy"}
 DEFAULT_COSMETICS = (
-    ("Sunset Profile", "A warm gradient for your profile.", 100, "background", "sunset"),
-    ("Aurora Profile", "A cool northern-light profile background.", 150, "background", "aurora"),
-    ("Midnight Profile", "A deep night-sky profile background.", 150, "background", "midnight"),
-    ("Aurora Name", "A flowing aurora gradient for your name.", 125, "name_gradient", "aurora"),
-    ("Sunset Name", "A warm flowing gradient for your name.", 125, "name_gradient", "sunset"),
-    ("Ocean Name", "A flowing ocean gradient for your name.", 150, "name_gradient", "ocean"),
+    ("Sunset Profile", "A warm gradient for your profile.", 2000, "background", "sunset"),
+    ("Aurora Profile", "A cool northern-light profile background.", 3000, "background", "aurora"),
+    ("Midnight Profile", "A deep night-sky profile background.", 3000, "background", "midnight"),
+    ("Aurora Name", "A flowing aurora gradient for your name.", 2500, "name_gradient", "aurora"),
+    ("Sunset Name", "A warm flowing gradient for your name.", 2500, "name_gradient", "sunset"),
+    ("Ocean Name", "A flowing ocean gradient for your name.", 3000, "name_gradient", "ocean"),
+    ("Forest Profile", "A quiet evergreen forest for your profile.", 3500, "background", "forest"),
+    ("Rose Profile", "A soft rose-colored profile background.", 4000, "background", "rose"),
+    ("Cosmic Profile", "A vivid deep-space profile background.", 4500, "background", "cosmic"),
+    ("Berry Name", "A bright berry and lavender name gradient.", 4000, "name_gradient", "berry"),
+    ("Galaxy Name", "A luminous cosmic gradient for your name.", 5000, "name_gradient", "galaxy"),
 )
 CSS_URL_PATTERN = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE)
 CSS_IMPORT_PATTERN = re.compile(r"(@import\s+)(['\"])(.*?)\2", re.IGNORECASE)
@@ -476,14 +511,6 @@ def init_db():
         "INSERT OR IGNORE INTO channels (slug, name, topic, is_staff, read_only) "
         "VALUES ('mod-rules', 'Mod Rules', 'Private staff guidelines.', 1, 1)"
     )
-    database.executemany(
-        """
-        INSERT OR IGNORE INTO shop_items
-            (name, description, cost, is_premium, item_type, style_key)
-        VALUES (?, ?, ?, 0, ?, ?)
-        """,
-        DEFAULT_COSMETICS,
-    )
     general_id = database.execute(
         "SELECT id FROM channels WHERE slug = 'general'"
     ).fetchone()["id"]
@@ -501,23 +528,38 @@ def init_db():
     )
     database.commit()
     database.execute("BEGIN IMMEDIATE")
-    for username in OWNER_USERNAMES:
-        migration_name = f"owner_coin_grant_100000_{username.casefold()}"
-        owner = database.execute(
-            "SELECT id FROM users WHERE username = ? COLLATE NOCASE AND role = 'Owner'",
-            (username,),
-        ).fetchone()
-        already_granted = database.execute(
-            "SELECT 1 FROM app_migrations WHERE name = ?", (migration_name,)
-        ).fetchone()
-        if owner is not None and already_granted is None:
-            database.execute(
-                "UPDATE users SET coins = coins + 100000 WHERE id = ?",
-                (owner["id"],),
+    coin_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'everyone_coin_balance_1000_v1'"
+    ).fetchone()
+    if coin_migration is None:
+        database.execute("UPDATE users SET coins = 1000")
+        database.execute(
+            "INSERT INTO app_migrations (name) VALUES ('everyone_coin_balance_1000_v1')"
+        )
+    price_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'shop_prices_2000_5000_v1'"
+    ).fetchone()
+    if price_migration is None:
+        database.execute(
+            """
+            UPDATE shop_items
+            SET cost = MIN(
+                5000,
+                MAX(2000, CASE WHEN item_type = 'tag' THEN cost * 40 ELSE cost * 20 END)
             )
-            database.execute(
-                "INSERT INTO app_migrations (name) VALUES (?)", (migration_name,)
-            )
+            """
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) VALUES ('shop_prices_2000_5000_v1')"
+        )
+    database.executemany(
+        """
+        INSERT OR IGNORE INTO shop_items
+            (name, description, cost, is_premium, item_type, style_key)
+        VALUES (?, ?, ?, 0, ?, ?)
+        """,
+        DEFAULT_COSMETICS,
+    )
     database.commit()
     database.execute(
         "CREATE INDEX IF NOT EXISTS messages_channel_created_idx "
@@ -987,10 +1029,10 @@ def save_profile_image(upload, prefix):
 def shop():
     database = get_db()
     default_tags = (
-        ("Cozy", "A calm pastel community tag.", 25, 0),
-        ("Stargazer", "For members who reach for more.", 50, 0),
-        ("Neon", "A bright, energetic profile tag.", 75, 0),
-        ("Premium", "Premium cosmetics — coming soon.", 0, 1),
+        ("Cozy", "A calm pastel community tag.", 2000, 0),
+        ("Stargazer", "For members who reach for more.", 3000, 0),
+        ("Neon", "A bright, energetic profile tag.", 4000, 0),
+        ("Premium", "Premium cosmetics — coming soon.", 5000, 1),
     )
     for name, description, cost, is_premium in default_tags:
         exists = database.execute(
@@ -1167,8 +1209,8 @@ def create_shop_item():
     is_premium = 1 if data.get("is_premium") is True else 0
     if not name:
         return jsonify(error="A tag name is required."), 400
-    if not isinstance(cost, int) or isinstance(cost, bool) or not 0 <= cost <= 1000000:
-        return jsonify(error="Tag cost must be between 0 and 1,000,000 coins."), 400
+    if not isinstance(cost, int) or isinstance(cost, bool) or not 2000 <= cost <= 5000:
+        return jsonify(error="Tag cost must be between 2,000 and 5,000 coins."), 400
     cursor = get_db().execute(
         "INSERT INTO shop_items (name, emoji, description, tag_color, cost, is_premium) "
         "VALUES (?, '', ?, ?, ?, ?)",
@@ -1952,8 +1994,8 @@ def register():
                     error = "That invitation is invalid or has already been used."
                 else:
                     cursor = database.execute(
-                        "INSERT INTO users (username, password_hash, role, email) "
-                        "VALUES (?, ?, 'Member', ?)",
+                        "INSERT INTO users (username, password_hash, role, email, coins) "
+                        "VALUES (?, ?, 'Member', ?, 1000)",
                         (username, generate_password_hash(password), email or None),
                     )
                     if invitation is not None:
@@ -2921,7 +2963,7 @@ def init_owners():
         )
         if len(password) < 12:
             raise click.ClickException("Owner passwords must be at least 12 characters.")
-        accounts.append((username, generate_password_hash(password), "Owner", 100000))
+        accounts.append((username, generate_password_hash(password), "Owner", 1000))
 
     try:
         database.execute("BEGIN IMMEDIATE")
@@ -2929,13 +2971,6 @@ def init_owners():
             "INSERT INTO users (username, password_hash, role, coins) "
             "VALUES (?, ?, ?, ?)",
             accounts,
-        )
-        database.executemany(
-            "INSERT INTO app_migrations (name) VALUES (?)",
-            [
-                (f"owner_coin_grant_100000_{username.casefold()}",)
-                for username in missing_owners
-            ],
         )
         database.execute(
             "UPDATE users SET avatar_filename = 'thinkbaby.png' "

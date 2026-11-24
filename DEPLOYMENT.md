@@ -15,12 +15,17 @@ domains to get around network filtering.
    | Variable | Value |
    | --- | --- |
    | `THINKBABY_DATABASE` | `/data/thinkbaby.sqlite3` |
+   | `THINKBABY_UPLOAD_FOLDER` | `/data/uploads` |
    | `THINKBABY_HTTPS` | `1` |
    | `THINKBABY_SECRET_KEY` | A private random secret, generated with `python -c "import secrets; print(secrets.token_hex(32))"` |
 
    Keep the secret out of source control and do not share it in chat. The
    volume is required because the service's filesystem is otherwise ephemeral;
-   without it, users and messages may be lost on redeploy.
+   without it, users, messages, profile images, and custom emojis may be lost
+   on redeploy. Keep both the database and upload folder on the volume. If the
+   legacy `instance/uploads` folder is still available at startup, Thinkbaby
+   copies missing files into the persistent upload folder without overwriting
+   files already there.
 4. Deploy again after adding the volume and variables. In the deployed service,
    initialize the first owner account with `flask --app app init-owners`.
    Set a unique password when prompted. The local development database is not
