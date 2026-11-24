@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Casino · thinkbaby</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f2f2ef; background:#100e18; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:radial-gradient(circle at 15% 0%,#593568,transparent 34rem),#100e18; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 24px; border-bottom:1px solid #ffffff20; background:#171321; }
+    a { color:#eee; text-decoration:none; }
+    .wallet { border:1px solid #77618b; border-radius:999px; padding:8px 13px; color:#f1ddff; }
+    main { width:min(980px,calc(100% - 28px)); margin:32px auto; }
+    h1 { margin:0 0 6px; } .muted { color:#b7aec8; }
+    .games { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:15px; margin-top:22px; }
+    .game { display:flex; min-height:260px; flex-direction:column; gap:11px; border:1px solid #594d6e; border-radius:22px; padding:18px; background:linear-gradient(145deg,#282037,#171321); }
+    .game h2 { margin:0; font-size:17px; }
+    label { display:grid; gap:5px; color:#d5c9e2; font-size:12px; }
+    input, select { min-width:0; border:1px solid #514565; border-radius:12px; padding:10px; color:#f4eaff; background:#171321; }
+    button { border:0; border-radius:12px; padding:10px 13px; color:#171321; background:linear-gradient(135deg,#f0abfc,#a7f3d0); font-weight:800; cursor:pointer; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .hand-actions { display:flex; gap:8px; }
+    .result { min-height:42px; border-radius:12px; padding:10px; color:#e4d8f1; background:#ffffff0b; font-size:13px; line-height:1.55; }
+    .result:empty { display:none; }
+    .error { min-height:18px; color:#ffb4b4; font-size:12px; }
+    @media(max-width:520px) { header { padding:13px 15px; } main { margin-top:22px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="{{ url_for('index') }}">← Thinkbaby</a>
+    <span class="wallet">🪙 <strong id="wallet-balance">{{ coins }}</strong></span>
+  </header>
+  <main>
+    <h1>🎰 Casino</h1>
+    <p class="muted">Play with in-app coins only. Coins have no cash value.</p>
+    <div class="games">
+      <section class="game">
+        <h2>🎰 Slots</h2>
+        <p class="muted">Match a pair to win 2× your wager, or three of a kind to win 5×.</p>
+        <label>Wager in coins<input id="slots-wager" type="number" min="1" max="1000" value="5"></label>
+        <button id="play-slots" type="button">Spin</button>
+        <div class="result" id="slots-result" aria-live="polite"></div>
+      </section>
+      <section class="game">
+        <h2>🪙 Coin flip</h2>
+        <p class="muted">Pick a side. A correct guess returns 2× your wager.</p>
+        <label>Wager in coins<input id="coinflip-wager" type="number" min="1" max="1000" value="5"></label>
+        <label>Side<select id="coinflip-choice"><option value="heads">Heads</option><option value="tails">Tails</option></select></label>
+        <button id="play-coinflip" type="button">Flip</button>
+        <div class="result" id="coinflip-result" aria-live="polite"></div>
+      </section>
+      <section class="game">
+        <h2>🃏 Blackjack</h2>
+        <p class="muted">Hit or stand. The dealer stands on 17. Blackjack pays 3:2.</p>
+        <label>Wager in coins<input id="blackjack-wager" type="number" min="1" max="1000" value="5"></label>
+        <button id="start-blackjack" type="button">Deal</button>
+        <div class="result" id="blackjack-result" aria-live="polite"></div>
+        <div class="hand-actions">
+          <button id="blackjack-hit" type="button" disabled>Hit</button>
+          <button id="blackjack-stand" type="button" disabled>Stand</button>
+        </div>
+      </section>
+    </div>
+    <div class="error" id="casino-error" role="alert"></div>
+  </main>
+  <script>
+    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const errorLine = document.getElementById("casino-error");
+    let activeHand = null;
+    function updateCoins(value) {
+      document.getElementById("wallet-balance").textContent = value;
+    }
+    async function post(url, body) {
+      const response = await fetch(url, {
+        method:"POST",
+        headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
+        body:JSON.stringify(body)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "That game could not be played.");
+      return data;
+    }
+    document.getElementById("play-slots").addEventListener("click", async () => {
+      errorLine.textContent = "";
+      try {
+        const data = await post("/api/casino/play", {
+          game:"slots", wager:Number(document.getElementById("slots-wager").value)
+        });
+        updateCoins(data.result.coins);
+        document.getElementById("slots-result").textContent =
+          `${data.result.reels.join("  ")} · ${data.result.payout ? `Payout: ${data.result.payout} coins` : "No win this time."}`;
+      } catch (error) { errorLine.textContent = error.message; }
+    });
+    document.getElementById("play-coinflip").addEventListener("click", async () => {
+      errorLine.textContent = "";
+      try {
+        const data = await post("/api/casino/play", {
+          game:"coinflip",
+          wager:Number(document.getElementById("coinflip-wager").value),
+          choice:document.getElementById("coinflip-choice").value
+        });
+        updateCoins(data.result.coins);
+        document.getElementById("coinflip-result").textContent =
+          `${data.result.outcome} · ${data.result.payout ? `You won ${data.result.payout} coins.` : "No win this time."}`;
+      } catch (error) { errorLine.textContent = error.message; }
+    });
+    function showHand(hand) {
+      activeHand = hand && hand.status === "active" ? hand : null;
+      const dealer = hand ? `${hand.dealer.join(" ")}${hand.dealer_hidden ? " 🂠" : ""}` : "";
+      document.getElementById("blackjack-result").textContent = hand
+        ? `You: ${hand.player.join(" ")} (${hand.player_total}) · Dealer: ${dealer}${hand.dealer_total === null ? "" : ` (${hand.dealer_total})`}${hand.result ? ` · ${hand.result}` : ""}`
+        : "";
+      document.getElementById("blackjack-hit").disabled = !activeHand;
+      document.getElementById("blackjack-stand").disabled = !activeHand;
+      document.getElementById("start-blackjack").disabled = Boolean(activeHand);
+    }
+    document.getElementById("start-blackjack").addEventListener("click", async () => {
+      errorLine.textContent = "";
+      try {
+        const data = await post("/api/casino/blackjack", {
+          wager:Number(document.getElementById("blackjack-wager").value)
+        });
+        updateCoins(data.coins);
+        showHand(data.hand);
+      } catch (error) { errorLine.textContent = error.message; }
+    });
+    async function playBlackjack(action) {
+      if (!activeHand) return;
+      errorLine.textContent = "";
+      try {
+        const data = await post(`/api/casino/blackjack/${activeHand.id}`, {action});
+        updateCoins(data.coins);
+        showHand(data.hand);
+      } catch (error) { errorLine.textContent = error.message; }
+    }
+    document.getElementById("blackjack-hit").addEventListener("click", () => playBlackjack("hit"));
+    document.getElementById("blackjack-stand").addEventListener("click", () => playBlackjack("stand"));
+    fetch("/api/casino/blackjack/active")
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("Active hand could not be loaded.")))
+      .then((data) => showHand(data.hand))
+      .catch((error) => { errorLine.textContent = error.message; });
+  </script>
+</body>
+</html>

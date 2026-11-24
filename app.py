@@ -1,6 +1,7 @@
 import hashlib
 import io
 import ipaddress
+import json
 import os
 import re
 import secrets
@@ -16,7 +17,7 @@ from urllib.parse import urljoin, urlsplit
 import click
 import requests
 from bs4 import BeautifulSoup
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageSequence, UnidentifiedImageError
 from flask import (
     Flask,
     Response,
@@ -84,6 +85,10 @@ DEFAULT_CHANNELS = (
     ("introductions", "Introductions", "Say hello to the community."),
     ("ideas", "Ideas", "Share ideas for Thinkbaby."),
 )
+DEFAULT_PRIVATE_CHANNELS = (
+    ("links", "Links", "Owner-only links and resources.", 1, 0),
+    ("rules", "Rules", "Community rules and expectations.", 0, 1),
+)
 CSS_URL_PATTERN = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE)
 CSS_IMPORT_PATTERN = re.compile(r"(@import\s+)(['\"])(.*?)\2", re.IGNORECASE)
 DUMMY_PASSWORD_HASH = generate_password_hash("not-a-real-password")
@@ -109,6 +114,82 @@ def close_db(_error=None):
         database.close()
 
 
+def remove_white_edge_background(image):
+    rgba = image.convert("RGBA")
+    width, height = rgba.size
+    for x in range(width):
+        for y in {0, height - 1}:
+            red, green, blue, alpha = rgba.getpixel((x, y))
+            if alpha and min(red, green, blue) >= 230:
+                ImageDraw.floodfill(
+                    rgba, (x, y), (red, green, blue, 0), thresh=24
+                )
+    for y in range(height):
+        for x in {0, width - 1}:
+            red, green, blue, alpha = rgba.getpixel((x, y))
+            if alpha and min(red, green, blue) >= 230:
+                ImageDraw.floodfill(
+                    rgba, (x, y), (red, green, blue, 0), thresh=24
+                )
+    return rgba
+
+
+def encode_custom_emoji(image):
+    image_format = image.format
+    image_info = image.info.copy()
+    frames = []
+    total_pixels = 0
+    for frame in ImageSequence.Iterator(image):
+        processed = remove_white_edge_background(frame)
+        total_pixels += processed.width * processed.height
+        frames.append(processed)
+        if total_pixels > 20_000_000:
+            raise ValueError("Emoji animations may contain up to 20 megapixels total.")
+
+    output = io.BytesIO()
+    extension = "png"
+    save_options = {}
+    if image_format == "GIF":
+        extension = "gif"
+        indexed_frames = []
+        for frame in frames:
+            indexed = frame.convert("RGB").quantize(colors=255)
+            palette = indexed.getpalette() or []
+            indexed.putpalette(palette + [0] * (768 - len(palette)))
+            transparency = frame.getchannel("A").point(
+                lambda alpha: 255 if alpha == 0 else 0
+            )
+            indexed.paste(255, mask=transparency)
+            indexed_frames.append(indexed)
+        frames = indexed_frames
+        save_options = {
+            "transparency": 255,
+            "disposal": 2,
+            "optimize": False,
+        }
+    elif image_format == "WEBP":
+        extension = "webp"
+        save_options = {"lossless": True, "method": 6}
+    elif image_format == "PNG":
+        save_options = {"optimize": True}
+
+    durations = [
+        frame.info.get("duration", image_info.get("duration", 100))
+        for frame in ImageSequence.Iterator(image)
+    ]
+    duration_option = durations if len(durations) > 1 else durations[0]
+    frames[0].save(
+        output,
+        format=image_format if image_format in {"GIF", "WEBP", "PNG"} else "PNG",
+        save_all=len(frames) > 1,
+        append_images=frames[1:],
+        duration=duration_option,
+        loop=image_info.get("loop", 0),
+        **save_options,
+    )
+    return output.getvalue(), extension
+
+
 def init_db():
     database = get_db()
     database.executescript(
@@ -128,7 +209,9 @@ def init_db():
             custom_tag TEXT NOT NULL DEFAULT '',
             muted_until TEXT,
             banned_at TEXT,
-            theme_color TEXT NOT NULL DEFAULT '#c084fc'
+            theme_color TEXT NOT NULL DEFAULT '#c084fc',
+            coins INTEGER NOT NULL DEFAULT 0,
+            last_coin_reward_at TEXT
         );
         CREATE TABLE IF NOT EXISTS invitations (
             id INTEGER PRIMARY KEY,
@@ -159,8 +242,15 @@ def init_db():
             emoji TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
             tag_color TEXT NOT NULL DEFAULT '#a8a8a8',
+            cost INTEGER NOT NULL DEFAULT 50,
             is_premium INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS user_shop_items (
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            item_id INTEGER NOT NULL REFERENCES shop_items(id),
+            purchased_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            PRIMARY KEY (user_id, item_id)
         );
         CREATE TABLE IF NOT EXISTS custom_emojis (
             id INTEGER PRIMARY KEY,
@@ -197,6 +287,8 @@ def init_db():
             name TEXT NOT NULL,
             topic TEXT NOT NULL DEFAULT '',
             is_staff INTEGER NOT NULL DEFAULT 0,
+            is_owner_only INTEGER NOT NULL DEFAULT 0,
+            read_only INTEGER NOT NULL DEFAULT 0,
             dm_user1 INTEGER REFERENCES users(id),
             dm_user2 INTEGER REFERENCES users(id)
         );
@@ -207,7 +299,34 @@ def init_db():
             content TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             deleted_at TEXT,
-            deleted_by INTEGER REFERENCES users(id)
+            deleted_by INTEGER REFERENCES users(id),
+            reply_to_id INTEGER REFERENCES messages(id)
+        );
+        CREATE TABLE IF NOT EXISTS game_challenges (
+            id INTEGER PRIMARY KEY,
+            challenger_id INTEGER NOT NULL REFERENCES users(id),
+            challenged_id INTEGER NOT NULL REFERENCES users(id),
+            game TEXT NOT NULL CHECK (game IN ('chess', 'checkers')),
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'active', 'declined', 'completed')),
+            board_state TEXT,
+            turn_user_id INTEGER REFERENCES users(id),
+            winner_id INTEGER REFERENCES users(id),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS blackjack_hands (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            wager INTEGER NOT NULL,
+            state TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'completed')),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS app_migrations (
+            name TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
         CREATE TABLE IF NOT EXISTS login_attempts (
             ip_address TEXT PRIMARY KEY,
@@ -238,6 +357,8 @@ def init_db():
         "banned_at",
         "last_seen_at",
         "theme_color",
+        "coins",
+        "last_coin_reward_at",
     ):
         if column not in user_columns:
             default = " TEXT"
@@ -247,6 +368,8 @@ def init_db():
                 default = " TEXT NOT NULL DEFAULT '#a8a8a8'"
             if column == "theme_color":
                 default = " TEXT NOT NULL DEFAULT '#c084fc'"
+            if column == "coins":
+                default = " INTEGER NOT NULL DEFAULT 0"
             database.execute(f"ALTER TABLE users ADD COLUMN {column}{default}")
 
     shop_columns = {
@@ -255,6 +378,10 @@ def init_db():
     if "tag_color" not in shop_columns:
         database.execute(
             "ALTER TABLE shop_items ADD COLUMN tag_color TEXT NOT NULL DEFAULT '#a8a8a8'"
+        )
+    if "cost" not in shop_columns:
+        database.execute(
+            "ALTER TABLE shop_items ADD COLUMN cost INTEGER NOT NULL DEFAULT 50"
         )
 
     message_columns = {
@@ -272,6 +399,11 @@ def init_db():
         database.execute(
             "ALTER TABLE channels ADD COLUMN is_staff INTEGER NOT NULL DEFAULT 0"
         )
+    for column in ("is_owner_only", "read_only"):
+        if column not in channel_columns:
+            database.execute(
+                f"ALTER TABLE channels ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"
+            )
     for column in ("dm_user1", "dm_user2"):
         if column not in channel_columns:
             database.execute(
@@ -286,6 +418,18 @@ def init_db():
         database.execute(
             "INSERT OR IGNORE INTO channels (slug, name, topic) VALUES (?, ?, ?)",
             (slug, name, topic),
+        )
+    database.executemany(
+        "INSERT OR IGNORE INTO channels "
+        "(slug, name, topic, is_owner_only, read_only) VALUES (?, ?, ?, ?, ?)",
+        DEFAULT_PRIVATE_CHANNELS,
+    )
+    message_columns = {
+        row["name"] for row in database.execute("PRAGMA table_info(messages)")
+    }
+    if "reply_to_id" not in message_columns:
+        database.execute(
+            "ALTER TABLE messages ADD COLUMN reply_to_id INTEGER REFERENCES messages(id)"
         )
     database.execute(
         "INSERT OR IGNORE INTO channels (slug, name, topic, is_staff) "
@@ -310,6 +454,33 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS messages_channel_created_idx "
         "ON messages(channel_id, id)"
     )
+    emoji_migration = database.execute(
+        "SELECT 1 FROM app_migrations "
+        "WHERE name = 'transparent_custom_emoji_backgrounds'"
+    ).fetchone()
+    if emoji_migration is None:
+        for emoji in database.execute(
+            "SELECT filename FROM custom_emojis"
+        ).fetchall():
+            filename = emoji["filename"]
+            if os.path.basename(filename) != filename:
+                app.logger.warning("Skipping custom emoji with unsafe filename.")
+                continue
+            path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
+            try:
+                with Image.open(path) as image:
+                    image.load()
+                    encoded, _ = encode_custom_emoji(image)
+                with open(path, "wb") as image_file:
+                    image_file.write(encoded)
+            except (FileNotFoundError, UnidentifiedImageError, OSError, ValueError) as error:
+                app.logger.warning(
+                    "Could not make custom emoji %s transparent: %s", filename, error
+                )
+        database.execute(
+            "INSERT INTO app_migrations (name) "
+            "VALUES ('transparent_custom_emoji_backgrounds')"
+        )
     database.commit()
 
 
@@ -584,22 +755,45 @@ def message_dict(row, viewer_id, viewer_role):
         "content": row["content"],
         "created_at": row["created_at"],
         "deleted": row["deleted_at"] is not None,
+        "reply_to": (
+            {
+                "id": row["reply_to_id"],
+                "username": row["reply_to_username"],
+                "content": (
+                    "[Message removed]"
+                    if row["reply_to_deleted_at"] is not None
+                    else row["reply_to_content"]
+                ),
+            }
+            if row["reply_to_id"] is not None
+            else None
+        ),
         "can_delete": (
-            row["user_id"] == viewer_id
-            or ROLE_RANK[viewer_role] >= ROLE_RANK["Trial Mod"]
+            (
+                row["user_id"] == viewer_id
+                or ROLE_RANK[viewer_role] >= ROLE_RANK["Trial Mod"]
+            )
+            and (
+                not row["channel_read_only"]
+                and not row["channel_owner_only"]
+                or viewer_role == "Owner"
+            )
         ),
     }
 
 
 def accessible_channel(database, channel_slug, user_id, role):
     channel = database.execute(
-        "SELECT id, slug, name, topic, is_staff, dm_user1, dm_user2 "
+        "SELECT id, slug, name, topic, is_staff, is_owner_only, read_only, "
+        "dm_user1, dm_user2 "
         "FROM channels WHERE slug = ?",
         (channel_slug,),
     ).fetchone()
     if channel is None:
         return None
     if channel["is_staff"] and ROLE_RANK[role] < ROLE_RANK["Trial Mod"]:
+        return None
+    if channel["is_owner_only"] and role != "Owner":
         return None
     if channel["dm_user1"] is not None and user_id not in {
         channel["dm_user1"], channel["dm_user2"]
@@ -623,14 +817,18 @@ def index():
     database = get_db()
     channels = database.execute(
         """
-        SELECT id, slug, name, topic, is_staff, dm_user1, dm_user2
+        SELECT id, slug, name, topic, is_staff, is_owner_only, read_only,
+               dm_user1, dm_user2
         FROM channels
-        WHERE (is_staff = 0 AND dm_user1 IS NULL AND dm_user2 IS NULL)
+        WHERE (is_owner_only = 0 AND is_staff = 0
+               AND dm_user1 IS NULL AND dm_user2 IS NULL)
+           OR (is_owner_only = 1 AND ? = 'Owner')
            OR (is_staff = 1 AND ? >= ?)
            OR dm_user1 = ? OR dm_user2 = ?
         ORDER BY id
         """,
         (
+            g.user["role"],
             ROLE_RANK[g.user["role"]],
             ROLE_RANK["Trial Mod"],
             g.user["id"],
@@ -674,6 +872,8 @@ def index():
         members=members,
         channel=channel,
         channel_name=channel_name,
+        can_send_messages=not channel["read_only"] or g.user["role"] == "Owner",
+        coins=g.user["coins"],
     )
 
 
@@ -706,26 +906,56 @@ def shop():
     database = get_db()
     if database.execute("SELECT id FROM shop_items LIMIT 1").fetchone() is None:
         database.executemany(
-            "INSERT INTO shop_items (name, emoji, description, is_premium) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO shop_items (name, emoji, description, cost, is_premium) "
+            "VALUES (?, ?, ?, ?, ?)",
             (
-                ("Cozy", "", "A calm pastel community tag.", 0),
-                ("Stargazer", "", "For members who reach for more.", 0),
-                ("Neon", "", "A bright, energetic profile tag.", 0),
-                ("Premium", "", "Premium cosmetics — coming soon.", 1),
+                ("Cozy", "", "A calm pastel community tag.", 25, 0),
+                ("Stargazer", "", "For members who reach for more.", 50, 0),
+                ("Neon", "", "A bright, energetic profile tag.", 75, 0),
+                ("Premium", "", "Premium cosmetics — coming soon.", 0, 1),
             ),
         )
         database.commit()
     items = database.execute(
-        "SELECT id, name, emoji, description, tag_color, is_premium "
-        "FROM shop_items ORDER BY is_premium, id"
+        """
+        SELECT shop_items.id, shop_items.name, shop_items.emoji,
+               shop_items.description, shop_items.tag_color, shop_items.cost,
+               shop_items.is_premium,
+               EXISTS (
+                   SELECT 1 FROM user_shop_items
+                   WHERE user_shop_items.user_id = ?
+                     AND user_shop_items.item_id = shop_items.id
+               ) AS is_owned
+        FROM shop_items ORDER BY shop_items.is_premium, shop_items.id
+        """,
+        (g.user["id"],),
     ).fetchall()
     return render_template(
         "shop.html",
         user=g.user,
         items=items,
+        coins=g.user["coins"],
         role_rank=ROLE_RANK[g.user["role"]],
         role_badges=ROLE_BADGES,
+    )
+
+
+@app.get("/casino")
+@login_required
+def casino():
+    return render_template("casino.html", user=g.user, coins=g.user["coins"])
+
+
+@app.get("/games")
+@login_required
+def games():
+    members = get_db().execute(
+        "SELECT id, username FROM users "
+        "WHERE id != ? AND banned_at IS NULL ORDER BY username COLLATE NOCASE",
+        (g.user["id"],),
+    ).fetchall()
+    return render_template(
+        "games.html", user=g.user, members=members, coins=g.user["coins"]
     )
 
 
@@ -733,44 +963,618 @@ def shop():
 @login_required
 def select_shop_tag():
     data = request.get_json(silent=True) or {}
-    item_id = data.get("item_id")
-    if not isinstance(item_id, int):
+    if not isinstance(data, dict):
         return jsonify(error="Choose a valid shop item."), 400
-    item = get_db().execute(
-        "SELECT name, emoji, tag_color, is_premium FROM shop_items WHERE id = ?", (item_id,)
+    item_id = data.get("item_id")
+    if not isinstance(item_id, int) or isinstance(item_id, bool):
+        return jsonify(error="Choose a valid shop item."), 400
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    item = database.execute(
+        "SELECT name, tag_color, cost, is_premium FROM shop_items WHERE id = ?",
+        (item_id,),
     ).fetchone()
     if item is None:
+        database.rollback()
         return jsonify(error="Shop item not found."), 404
     if item["is_premium"]:
+        database.rollback()
         return jsonify(error="Premium is coming soon."), 409
+    owned = database.execute(
+        "SELECT 1 FROM user_shop_items WHERE user_id = ? AND item_id = ?",
+        (g.user["id"], item_id),
+    ).fetchone()
+    if owned is None:
+        purchase = database.execute(
+            "UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?",
+            (item["cost"], g.user["id"], item["cost"]),
+        )
+        if purchase.rowcount != 1:
+            database.rollback()
+            return jsonify(error="You do not have enough coins for this tag."), 409
+        database.execute(
+            "INSERT INTO user_shop_items (user_id, item_id) VALUES (?, ?)",
+            (g.user["id"], item_id),
+        )
     tag = item["name"]
-    get_db().execute(
+    database.execute(
         "UPDATE users SET custom_tag=?, custom_tag_color=? WHERE id=?",
         (tag, item["tag_color"], g.user["id"]),
     )
-    get_db().commit()
-    return jsonify(tag=tag)
+    coins = database.execute(
+        "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+    ).fetchone()["coins"]
+    database.commit()
+    return jsonify(tag=tag, coins=coins, purchased=owned is None)
 
 
 @app.post("/api/shop/items")
 @staff_required("Owner")
 def create_shop_item():
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(error="A tag name and cost are required."), 400
     name = str(data.get("name", "")).strip()[:30]
     description = str(data.get("description", "")).strip()[:160]
     tag_color = str(data.get("tag_color", "#a8a8a8")).strip()
+    cost = data.get("cost", 0)
     if not re.fullmatch(r"#[0-9A-Fa-f]{6}", tag_color):
         tag_color = "#a8a8a8"
     is_premium = 1 if data.get("is_premium") is True else 0
     if not name:
         return jsonify(error="A tag name is required."), 400
+    if not isinstance(cost, int) or isinstance(cost, bool) or not 0 <= cost <= 1000000:
+        return jsonify(error="Tag cost must be between 0 and 1,000,000 coins."), 400
     cursor = get_db().execute(
-        "INSERT INTO shop_items (name, emoji, description, tag_color, is_premium) "
-        "VALUES (?, '', ?, ?, ?)",
-        (name, description, tag_color, is_premium),
+        "INSERT INTO shop_items (name, emoji, description, tag_color, cost, is_premium) "
+        "VALUES (?, '', ?, ?, ?, ?)",
+        (name, description, tag_color, cost, is_premium),
     )
     get_db().commit()
     return jsonify(id=cursor.lastrowid, name=name), 201
+
+
+def _game_board(game):
+    board = [[None for _ in range(8)] for _ in range(8)]
+    if game == "chess":
+        back_row = ["R", "N", "B", "Q", "K", "B", "N", "R"]
+        board[0] = ["b" + piece for piece in back_row]
+        board[1] = ["bP"] * 8
+        board[6] = ["wP"] * 8
+        board[7] = ["w" + piece for piece in back_row]
+    else:
+        for row in range(3):
+            for col in range(8):
+                if (row + col) % 2:
+                    board[row][col] = "b"
+        for row in range(5, 8):
+            for col in range(8):
+                if (row + col) % 2:
+                    board[row][col] = "w"
+    return {"board": board, "turn": "white"}
+
+
+def _clear_chess_path(board, source_row, source_col, target_row, target_col):
+    row_step = (target_row > source_row) - (target_row < source_row)
+    col_step = (target_col > source_col) - (target_col < source_col)
+    row = source_row + row_step
+    col = source_col + col_step
+    while (row, col) != (target_row, target_col):
+        if board[row][col] is not None:
+            return False
+        row += row_step
+        col += col_step
+    return True
+
+
+def _move_basic_piece(state, source, target):
+    source_row, source_col = source
+    target_row, target_col = target
+    board = state["board"]
+    piece = board[source_row][source_col]
+    destination = board[target_row][target_col]
+    if piece is None or source == target:
+        return "Choose a piece and a different destination."
+    side = "white" if piece[0] == "w" else "black"
+    if side != state["turn"]:
+        return "It is not your turn."
+    if destination is not None and destination[0] == piece[0]:
+        return "You cannot capture your own piece."
+
+    row_delta = target_row - source_row
+    col_delta = target_col - source_col
+    row_distance = abs(row_delta)
+    col_distance = abs(col_delta)
+    if state["game"] == "chess":
+        kind = piece[1]
+        forward = -1 if side == "white" else 1
+        if kind == "P":
+            valid = (
+                col_delta == 0
+                and destination is None
+                and (
+                    row_delta == forward
+                    or (
+                        row_delta == 2 * forward
+                        and source_row == (6 if side == "white" else 1)
+                        and board[source_row + forward][source_col] is None
+                    )
+                )
+            ) or (
+                row_delta == forward
+                and col_distance == 1
+                and destination is not None
+            )
+            if not valid:
+                return "That pawn move is not allowed."
+        elif kind == "N":
+            if sorted((row_distance, col_distance)) != [1, 2]:
+                return "That knight move is not allowed."
+        elif kind in {"B", "R", "Q"}:
+            diagonal = row_distance == col_distance and row_distance > 0
+            straight = (row_delta == 0) != (col_delta == 0)
+            valid = (
+                diagonal if kind == "B" else
+                straight if kind == "R" else
+                diagonal or straight
+            )
+            if not valid or not _clear_chess_path(
+                board, source_row, source_col, target_row, target_col
+            ):
+                return "That piece cannot move there."
+        elif kind == "K":
+            if max(row_distance, col_distance) != 1:
+                return "That king move is not allowed."
+        else:
+            return "Unknown chess piece."
+        captured_king = destination == ("bK" if side == "white" else "wK")
+        board[target_row][target_col] = piece
+        board[source_row][source_col] = None
+        if kind == "P" and target_row in {0, 7}:
+            board[target_row][target_col] = piece[0] + "Q"
+        return side if captured_king else None
+
+    directions = (-1, 1) if piece.isupper() else ((-1,) if side == "white" else (1,))
+    if row_distance == 1 and col_distance == 1 and row_delta in directions:
+        if destination is not None:
+            return "A checkers piece must jump to capture."
+    elif row_distance == 2 and col_distance == 2:
+        if not piece.isupper() and row_delta not in {direction * 2 for direction in directions}:
+            return "That checkers piece cannot capture backward."
+        middle = board[(source_row + target_row) // 2][(source_col + target_col) // 2]
+        if destination is not None or middle is None or middle[0].lower() == piece.lower():
+            return "That checkers capture is not allowed."
+        board[(source_row + target_row) // 2][(source_col + target_col) // 2] = None
+    else:
+        return "That checkers move is not allowed."
+    board[target_row][target_col] = piece
+    board[source_row][source_col] = None
+    if (piece == "w" and target_row == 0) or (piece == "b" and target_row == 7):
+        board[target_row][target_col] = piece.upper()
+    opponent = "b" if side == "white" else "w"
+    if not any(item and item.lower() == opponent for line in board for item in line):
+        return side
+    return None
+
+
+def _blackjack_value(cards):
+    ranks = [card[:-1] for card in cards]
+    total = sum(
+        11 if rank == "A" else
+        10 if rank in {"J", "Q", "K"} else
+        int(rank)
+        for rank in ranks
+    )
+    aces = ranks.count("A")
+    while total > 21 and aces:
+        total -= 10
+        aces -= 1
+    return total
+
+
+def _public_blackjack_state(hand, reveal_dealer=False):
+    state = json.loads(hand["state"])
+    return {
+        "id": hand["id"],
+        "wager": hand["wager"],
+        "status": hand["status"],
+        "player": state["player"],
+        "player_total": _blackjack_value(state["player"]),
+        "dealer": state["dealer"] if reveal_dealer else state["dealer"][:1],
+        "dealer_total": _blackjack_value(state["dealer"]) if reveal_dealer else None,
+        "dealer_hidden": not reveal_dealer and hand["status"] == "active",
+        "result": state.get("result", ""),
+    }
+
+
+def _finish_blackjack(database, hand, state, payout, result):
+    state["result"] = result
+    database.execute(
+        "UPDATE blackjack_hands SET state = ?, status = 'completed' WHERE id = ?",
+        (json.dumps(state), hand["id"]),
+    )
+    if payout:
+        database.execute(
+            "UPDATE users SET coins = coins + ? WHERE id = ?",
+            (payout, hand["user_id"]),
+        )
+
+
+def _get_challenge(database, challenge_id):
+    return database.execute(
+        """
+        SELECT game_challenges.*, challenger.username AS challenger_name,
+               challenged.username AS challenged_name,
+               turn_user.username AS turn_name, winner.username AS winner_name
+        FROM game_challenges
+        JOIN users AS challenger ON challenger.id = game_challenges.challenger_id
+        JOIN users AS challenged ON challenged.id = game_challenges.challenged_id
+        LEFT JOIN users AS turn_user ON turn_user.id = game_challenges.turn_user_id
+        LEFT JOIN users AS winner ON winner.id = game_challenges.winner_id
+        WHERE game_challenges.id = ?
+        """,
+        (challenge_id,),
+    ).fetchone()
+
+
+def _challenge_payload(challenge):
+    payload = dict(challenge)
+    payload["board_state"] = (
+        json.loads(challenge["board_state"]) if challenge["board_state"] else None
+    )
+    return payload
+
+
+@app.get("/api/wallet")
+@login_required
+def wallet():
+    return jsonify(coins=g.user["coins"])
+
+
+@app.post("/api/casino/play")
+@login_required
+def play_casino_game():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(error="Choose a casino game and wager."), 400
+    game = data.get("game")
+    wager = data.get("wager")
+    if not isinstance(game, str) or game not in {"slots", "coinflip"}:
+        return jsonify(error="Choose slots or coin flip."), 400
+    if not isinstance(wager, int) or isinstance(wager, bool) or not 1 <= wager <= 1000:
+        return jsonify(error="Wagers must be between 1 and 1,000 coins."), 400
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    debit = database.execute(
+        "UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?",
+        (wager, g.user["id"], wager),
+    )
+    if debit.rowcount != 1:
+        database.rollback()
+        return jsonify(error="You do not have enough coins for that wager."), 409
+
+    if game == "coinflip":
+        choice = data.get("choice")
+        if not isinstance(choice, str) or choice not in {"heads", "tails"}:
+            database.rollback()
+            return jsonify(error="Choose heads or tails."), 400
+        outcome = secrets.choice(("heads", "tails"))
+        payout = wager * 2 if choice == outcome else 0
+        result = {"game": game, "choice": choice, "outcome": outcome, "payout": payout}
+    else:
+        symbols = ("🍒", "🍋", "🔔", "⭐")
+        reels = [secrets.choice(symbols) for _ in range(3)]
+        payout = wager * 5 if len(set(reels)) == 1 else wager * 2 if len(set(reels)) == 2 else 0
+        result = {"game": game, "reels": reels, "payout": payout}
+    if payout:
+        database.execute(
+            "UPDATE users SET coins = coins + ? WHERE id = ?",
+            (payout, g.user["id"]),
+        )
+    database.commit()
+    result["coins"] = database.execute(
+        "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+    ).fetchone()["coins"]
+    return jsonify(result=result)
+
+
+@app.post("/api/casino/blackjack")
+@login_required
+def start_blackjack():
+    data = request.get_json(silent=True) or {}
+    wager = data.get("wager") if isinstance(data, dict) else None
+    if not isinstance(wager, int) or isinstance(wager, bool) or not 1 <= wager <= 1000:
+        return jsonify(error="Wagers must be between 1 and 1,000 coins."), 400
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    active = database.execute(
+        "SELECT id FROM blackjack_hands WHERE user_id = ? AND status = 'active'",
+        (g.user["id"],),
+    ).fetchone()
+    if active is not None:
+        database.rollback()
+        return jsonify(error="Finish your active blackjack hand first."), 409
+    debit = database.execute(
+        "UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?",
+        (wager, g.user["id"], wager),
+    )
+    if debit.rowcount != 1:
+        database.rollback()
+        return jsonify(error="You do not have enough coins for that wager."), 409
+    deck = [
+        rank + suit
+        for rank in ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")
+        for suit in "CDHS"
+    ]
+    secrets.SystemRandom().shuffle(deck)
+    state = {
+        "deck": deck,
+        "player": [deck.pop(), deck.pop()],
+        "dealer": [deck.pop(), deck.pop()],
+        "result": "",
+    }
+    player_total = _blackjack_value(state["player"])
+    dealer_total = _blackjack_value(state["dealer"])
+    status = "active"
+    if player_total == 21:
+        status = "completed"
+        if dealer_total == 21:
+            payout, result = wager, "Push — your wager was returned."
+        else:
+            payout = wager + (wager * 3) // 2
+            result = "Blackjack!"
+        state["result"] = result
+        if payout:
+            database.execute(
+                "UPDATE users SET coins = coins + ? WHERE id = ?",
+                (payout, g.user["id"]),
+            )
+    cursor = database.execute(
+        "INSERT INTO blackjack_hands (user_id, wager, state, status) "
+        "VALUES (?, ?, ?, ?)",
+        (g.user["id"], wager, json.dumps(state), status),
+    )
+    database.commit()
+    hand = database.execute(
+        "SELECT * FROM blackjack_hands WHERE id = ?", (cursor.lastrowid,)
+    ).fetchone()
+    return jsonify(
+        hand=_public_blackjack_state(hand, reveal_dealer=status == "completed"),
+        coins=database.execute(
+            "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+        ).fetchone()["coins"],
+    ), 201
+
+
+@app.get("/api/casino/blackjack/active")
+@login_required
+def active_blackjack_hand():
+    hand = get_db().execute(
+        "SELECT * FROM blackjack_hands "
+        "WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+        (g.user["id"],),
+    ).fetchone()
+    return jsonify(
+        hand=_public_blackjack_state(hand) if hand is not None else None
+    )
+
+
+@app.post("/api/casino/blackjack/<int:hand_id>")
+@login_required
+def play_blackjack_hand(hand_id):
+    data = request.get_json(silent=True) or {}
+    action = data.get("action") if isinstance(data, dict) else None
+    if action not in {"hit", "stand"}:
+        return jsonify(error="Choose hit or stand."), 400
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    hand = database.execute(
+        "SELECT * FROM blackjack_hands WHERE id = ? AND user_id = ?",
+        (hand_id, g.user["id"]),
+    ).fetchone()
+    if hand is None:
+        database.rollback()
+        return jsonify(error="Blackjack hand not found."), 404
+    if hand["status"] != "active":
+        database.rollback()
+        return jsonify(error="That blackjack hand is already finished."), 409
+    state = json.loads(hand["state"])
+    payout = 0
+    if action == "hit":
+        state["player"].append(state["deck"].pop())
+        if _blackjack_value(state["player"]) > 21:
+            _finish_blackjack(database, hand, state, 0, "Bust — you lose this hand.")
+    else:
+        while _blackjack_value(state["dealer"]) < 17:
+            state["dealer"].append(state["deck"].pop())
+        player_total = _blackjack_value(state["player"])
+        dealer_total = _blackjack_value(state["dealer"])
+        if dealer_total > 21 or player_total > dealer_total:
+            payout = hand["wager"] * 2
+            result = "You win!"
+        elif player_total == dealer_total:
+            payout = hand["wager"]
+            result = "Push — your wager was returned."
+        else:
+            result = "Dealer wins this hand."
+        _finish_blackjack(database, hand, state, payout, result)
+    if action == "hit" and _blackjack_value(state["player"]) <= 21:
+        database.execute(
+            "UPDATE blackjack_hands SET state = ? WHERE id = ?",
+            (json.dumps(state), hand_id),
+        )
+    database.commit()
+    hand = database.execute(
+        "SELECT * FROM blackjack_hands WHERE id = ?", (hand_id,)
+    ).fetchone()
+    return jsonify(
+        hand=_public_blackjack_state(hand, reveal_dealer=hand["status"] == "completed"),
+        coins=database.execute(
+            "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+        ).fetchone()["coins"],
+    )
+
+
+@app.get("/api/games/challenges")
+@login_required
+def game_challenges():
+    rows = get_db().execute(
+        """
+        SELECT game_challenges.*, challenger.username AS challenger_name,
+               challenged.username AS challenged_name,
+               turn_user.username AS turn_name, winner.username AS winner_name
+        FROM game_challenges
+        JOIN users AS challenger ON challenger.id = game_challenges.challenger_id
+        JOIN users AS challenged ON challenged.id = game_challenges.challenged_id
+        LEFT JOIN users AS turn_user ON turn_user.id = game_challenges.turn_user_id
+        LEFT JOIN users AS winner ON winner.id = game_challenges.winner_id
+        WHERE challenger_id = ? OR challenged_id = ?
+        ORDER BY game_challenges.id DESC LIMIT 50
+        """,
+        (g.user["id"], g.user["id"]),
+    ).fetchall()
+    return jsonify(challenges=[_challenge_payload(row) for row in rows])
+
+
+@app.post("/api/games/challenges")
+@login_required
+def create_game_challenge():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(error="Choose a member and game to challenge."), 400
+    target_id = data.get("user_id")
+    game = data.get("game")
+    if not isinstance(game, str) or game not in {"chess", "checkers"}:
+        return jsonify(error="Choose chess or checkers."), 400
+    if not isinstance(target_id, int) or isinstance(target_id, bool):
+        return jsonify(error="Choose a member to challenge."), 400
+    if target_id == g.user["id"]:
+        return jsonify(error="You cannot challenge yourself."), 400
+    target = get_db().execute(
+        "SELECT id FROM users WHERE id = ? AND banned_at IS NULL",
+        (target_id,),
+    ).fetchone()
+    if target is None:
+        return jsonify(error="Member not found."), 404
+    cursor = get_db().execute(
+        "INSERT INTO game_challenges (challenger_id, challenged_id, game) "
+        "VALUES (?, ?, ?)",
+        (g.user["id"], target_id, game),
+    )
+    get_db().commit()
+    challenge = _get_challenge(get_db(), cursor.lastrowid)
+    return jsonify(challenge=_challenge_payload(challenge)), 201
+
+
+@app.post("/api/games/challenges/<int:challenge_id>/respond")
+@login_required
+def respond_to_game_challenge(challenge_id):
+    data = request.get_json(silent=True) or {}
+    accept = data.get("accept") if isinstance(data, dict) else None
+    if not isinstance(accept, bool):
+        return jsonify(error="Choose whether to accept the challenge."), 400
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    challenge = database.execute(
+        "SELECT * FROM game_challenges WHERE id = ?",
+        (challenge_id,),
+    ).fetchone()
+    if challenge is None or challenge["challenged_id"] != g.user["id"]:
+        database.rollback()
+        return jsonify(error="Challenge not found."), 404
+    if challenge["status"] != "pending":
+        database.rollback()
+        return jsonify(error="That challenge is no longer pending."), 409
+    if accept:
+        state = _game_board(challenge["game"])
+        state["game"] = challenge["game"]
+        state["white_id"] = challenge["challenger_id"]
+        state["black_id"] = challenge["challenged_id"]
+        database.execute(
+            "UPDATE game_challenges SET status = 'active', board_state = ?, "
+            "turn_user_id = challenger_id, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            "WHERE id = ?",
+            (json.dumps(state), challenge_id),
+        )
+    else:
+        database.execute(
+            "UPDATE game_challenges SET status = 'declined', "
+            "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+            (challenge_id,),
+        )
+    database.commit()
+    return jsonify(challenge=_challenge_payload(_get_challenge(database, challenge_id)))
+
+
+@app.post("/api/games/challenges/<int:challenge_id>/move")
+@login_required
+def make_game_move(challenge_id):
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(error="Choose a valid move."), 400
+    coordinates = [
+        data.get("from_row"),
+        data.get("from_col"),
+        data.get("to_row"),
+        data.get("to_col"),
+    ]
+    if any(
+        not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 8
+        for value in coordinates
+    ):
+        return jsonify(error="Move coordinates must be between 0 and 7."), 400
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    challenge = database.execute(
+        "SELECT * FROM game_challenges WHERE id = ?",
+        (challenge_id,),
+    ).fetchone()
+    if challenge is None or g.user["id"] not in {
+        challenge["challenger_id"], challenge["challenged_id"]
+    }:
+        database.rollback()
+        return jsonify(error="Game not found."), 404
+    if challenge["status"] != "active":
+        database.rollback()
+        return jsonify(error="That game is no longer active."), 409
+    if challenge["turn_user_id"] != g.user["id"]:
+        database.rollback()
+        return jsonify(error="It is not your turn."), 403
+    state = json.loads(challenge["board_state"])
+    state["game"] = challenge["game"]
+    winner_side = _move_basic_piece(
+        state, coordinates[:2], coordinates[2:]
+    )
+    if winner_side and winner_side not in {"white", "black"}:
+        database.rollback()
+        return jsonify(error=winner_side), 400
+    winner_id = (
+        state["white_id"] if winner_side == "white" else
+        state["black_id"] if winner_side == "black" else None
+    )
+    turn_user_id = challenge["turn_user_id"]
+    if winner_id is None:
+        state["turn"] = "black" if state["turn"] == "white" else "white"
+        turn_user_id = (
+            state["white_id"] if state["turn"] == "white" else state["black_id"]
+        )
+    database.execute(
+        """
+        UPDATE game_challenges
+        SET board_state = ?, turn_user_id = ?, winner_id = ?,
+            status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE id = ?
+        """,
+        (
+            json.dumps(state),
+            turn_user_id,
+            winner_id,
+            "completed" if winner_id is not None else "active",
+            challenge_id,
+        ),
+    )
+    database.commit()
+    return jsonify(challenge=_challenge_payload(_get_challenge(database, challenge_id)))
 
 
 @app.route("/profile", methods=["GET", "POST"])
@@ -1018,8 +1822,17 @@ def get_messages():
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
-               messages.content, messages.created_at, messages.deleted_at
+               messages.content, messages.created_at, messages.deleted_at,
+               channels.read_only AS channel_read_only,
+               channels.is_owner_only AS channel_owner_only,
+               messages.reply_to_id, reply_user.username AS reply_to_username,
+               reply_message.content AS reply_to_content,
+               reply_message.deleted_at AS reply_to_deleted_at
         FROM messages JOIN users ON users.id = messages.user_id
+        JOIN channels ON channels.id = messages.channel_id
+        LEFT JOIN messages AS reply_message
+            ON reply_message.id = messages.reply_to_id
+        LEFT JOIN users AS reply_user ON reply_user.id = reply_message.user_id
         WHERE messages.channel_id = ?
         ORDER BY messages.id DESC LIMIT 100
         """,
@@ -1042,6 +1855,15 @@ def get_messages():
         ):
             message["content"] = "[Message hidden by your DM word filter]"
             message["filtered"] = True
+        if (
+            filtered_words
+            and message["reply_to"]
+            and any(
+                contains_filtered_word(message["reply_to"]["content"], word)
+                for word in filtered_words
+            )
+        ):
+            message["reply_to"]["content"] = "[Message hidden by your DM word filter]"
         messages.append(message)
     return jsonify(
         messages=messages
@@ -1087,22 +1909,64 @@ def send_message():
     )
     if channel is None:
         return jsonify(error="Channel not found or you do not have access."), 404
+    if channel["read_only"] and g.user["role"] != "Owner":
+        return jsonify(error="This channel is read-only."), 403
+    reply_to_id = data.get("reply_to_id")
+    if reply_to_id is not None:
+        if not isinstance(reply_to_id, int) or isinstance(reply_to_id, bool):
+            return jsonify(error="Choose a valid message to reply to."), 400
+        reply = database.execute(
+            "SELECT id FROM messages WHERE id = ? AND channel_id = ?",
+            (reply_to_id, channel["id"]),
+        ).fetchone()
+        if reply is None:
+            return jsonify(error="That message cannot be replied to."), 400
     cursor = database.execute(
-        "INSERT INTO messages (user_id, channel_id, content) VALUES (?, ?, ?)",
-        (g.user["id"], channel["id"], content),
+        "INSERT INTO messages (user_id, channel_id, content, reply_to_id) "
+        "VALUES (?, ?, ?, ?)",
+        (g.user["id"], channel["id"], content, reply_to_id),
     )
+    reward = database.execute(
+        """
+        UPDATE users
+        SET coins = coins + 5,
+            last_coin_reward_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = ?
+          AND (
+              last_coin_reward_at IS NULL
+              OR julianday(last_coin_reward_at) <= julianday('now', '-1 minute')
+          )
+        """,
+        (g.user["id"],),
+    )
+    coins = database.execute(
+        "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+    ).fetchone()["coins"]
     database.commit()
     row = database.execute(
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
-               messages.content, messages.created_at, messages.deleted_at
+               messages.content, messages.created_at, messages.deleted_at,
+               channels.read_only AS channel_read_only,
+               channels.is_owner_only AS channel_owner_only,
+               messages.reply_to_id, reply_user.username AS reply_to_username,
+               reply_message.content AS reply_to_content,
+               reply_message.deleted_at AS reply_to_deleted_at
         FROM messages JOIN users ON users.id = messages.user_id
+        JOIN channels ON channels.id = messages.channel_id
+        LEFT JOIN messages AS reply_message
+            ON reply_message.id = messages.reply_to_id
+        LEFT JOIN users AS reply_user ON reply_user.id = reply_message.user_id
         WHERE messages.id = ?
         """,
         (cursor.lastrowid,),
     ).fetchone()
-    return jsonify(message=message_dict(row, g.user["id"], g.user["role"])), 201
+    return jsonify(
+        message=message_dict(row, g.user["id"], g.user["role"]),
+        coins=coins,
+        coins_earned=reward.rowcount == 1,
+    ), 201
 
 
 @app.post("/api/dms")
@@ -1240,11 +2104,21 @@ def delete_word_filter(filter_id):
 def delete_message(message_id):
     database = get_db()
     row = database.execute(
-        "SELECT user_id, deleted_at FROM messages WHERE id = ?",
+        """
+        SELECT messages.user_id, messages.deleted_at,
+               channels.read_only, channels.is_owner_only
+        FROM messages JOIN channels ON channels.id = messages.channel_id
+        WHERE messages.id = ?
+        """,
         (message_id,),
     ).fetchone()
     if row is None:
         return jsonify(error="Message not found."), 404
+    if (
+        (row["read_only"] or row["is_owner_only"])
+        and g.user["role"] != "Owner"
+    ):
+        return jsonify(error="You cannot modify messages in this channel."), 403
     may_moderate = ROLE_RANK[g.user["role"]] >= ROLE_RANK["Trial Mod"]
     if row["user_id"] != g.user["id"] and not may_moderate:
         return jsonify(error="You cannot remove that message."), 403
@@ -1408,28 +2282,22 @@ def create_emoji():
         return jsonify(error="Emoji images must be 1 MB or smaller."), 400
     try:
         with Image.open(upload.stream) as image:
-            image.verify()
-        upload.stream.seek(0)
-        with Image.open(upload.stream) as image:
             if image.width > 2048 or image.height > 2048:
                 return jsonify(error="Emoji images must be 2048 pixels or smaller on each side."), 400
             image_format = image.format
             if image_format not in Image.registered_extensions().values():
                 return jsonify(error="This image format is not supported."), 400
-            stored_name = f"emoji-{uuid.uuid4().hex}"
-            output = io.BytesIO()
-            if image_format in {"GIF", "WEBP", "PNG"}:
-                extension = image_format.lower()
-                upload.stream.seek(0)
-                output.write(upload.stream.read())
-            else:
-                extension = "png"
-                image.convert("RGBA").save(output, format="PNG")
-            stored_name = f"{stored_name}.{extension}"
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError):
+            image.load()
+            encoded, extension = encode_custom_emoji(image)
+    except ValueError as error:
+        if "20 megapixels" in str(error):
+            return jsonify(error=str(error)), 400
         return jsonify(error="The selected file is not a supported or readable image."), 400
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        return jsonify(error="The selected file is not a supported or readable image."), 400
+    stored_name = f"emoji-{uuid.uuid4().hex}.{extension}"
     with open(os.path.join(app.config["UPLOAD_FOLDER"], stored_name), "wb") as image_file:
-        image_file.write(output.getvalue())
+        image_file.write(encoded)
     try:
         get_db().execute(
             "INSERT INTO custom_emojis (name, filename, created_by) VALUES (?, ?, ?)",
@@ -1503,8 +2371,11 @@ def clear_user_messages(user_id):
             deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
             deleted_by = ?
         WHERE user_id = ? AND deleted_at IS NULL
+          AND (? = 'Owner' OR channel_id NOT IN (
+              SELECT id FROM channels WHERE read_only = 1 OR is_owner_only = 1
+          ))
         """,
-        (g.user["id"], target["id"]),
+        (g.user["id"], target["id"], g.user["role"]),
     )
     database.commit()
     return jsonify(username=target["username"]), 200
@@ -1571,13 +2442,20 @@ def run_staff_command():
         if len(args) != 1 or not args[0].isdigit():
             return jsonify(error="Usage: /delete <message-id>"), 400
         message = database.execute(
-            "SELECT messages.id, messages.user_id, users.role "
+            "SELECT messages.id, messages.user_id, users.role, "
+            "channels.read_only, channels.is_owner_only "
             "FROM messages JOIN users ON users.id = messages.user_id "
+            "JOIN channels ON channels.id = messages.channel_id "
             "WHERE messages.id = ?",
             (int(args[0]),),
         ).fetchone()
         if message is None:
             return jsonify(error="Message not found."), 404
+        if (
+            (message["read_only"] or message["is_owner_only"])
+            and g.user["role"] != "Owner"
+        ):
+            return jsonify(error="You cannot modify messages in this channel."), 403
         if ROLE_RANK[message["role"]] >= actor_rank:
             return jsonify(error="You can only delete messages below your role."), 403
         database.execute(
@@ -1614,10 +2492,13 @@ def run_staff_command():
             WHERE id IN (
                 SELECT id FROM messages
                 WHERE user_id=? AND deleted_at IS NULL
+                  AND (? = 'Owner' OR channel_id NOT IN (
+                      SELECT id FROM channels WHERE read_only = 1 OR is_owner_only = 1
+                  ))
                 ORDER BY id DESC LIMIT ?
             )
             """,
-            (g.user["id"], target["id"], count),
+            (g.user["id"], target["id"], g.user["role"], count),
         )
         database.commit()
         record_moderation_action(

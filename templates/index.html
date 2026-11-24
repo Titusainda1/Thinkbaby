@@ -90,8 +90,16 @@
     .message-user:hover { text-decoration: underline; }
     .message-text { width: fit-content; max-width: 100%; border: 1px solid #3c344b; border-radius: 5px 18px 18px 18px; padding: 10px 13px; color: #ece5f5; background: linear-gradient(145deg, #292238, #211d2b); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
     .message-text.removed { color: #7f8aa2; font-style: italic; }
-    .delete-message { float: right; border: 0; padding: 0 4px; color: #8995ac; background: transparent; font-size: 10px; }
-    .delete-message:hover { color: #fca5a5; }
+    .message-actions { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+    .message-action { display: grid; width: 25px; height: 25px; place-items: center; border: 0; border-radius: 50%; color: #a9a0b7; background: transparent; font-size: 13px; }
+    .message-action:hover { color: #fff; background: #ffffff18; }
+    .message-action.remove:hover { color: #fca5a5; }
+    .message-reply { width: fit-content; max-width: 100%; margin: 0 0 5px; border-left: 2px solid var(--accent); padding: 3px 8px; color: #bfb3d0; font-size: 10px; overflow-wrap: anywhere; }
+    .reply-target { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; border-left:2px solid var(--accent); border-radius:8px; padding:7px 10px; color:#d5c6e7; background:#ffffff0b; font-size:11px; }
+    .reply-target[hidden] { display:none; }
+    .reply-clear { border:0; color:#cbbbe0; background:transparent; font-size:16px; }
+    .read-only-note { border:1px solid #514565; border-radius:12px; padding:12px; color:#cbbbe0; background:#171321; font-size:12px; }
+    .wallet-pill { display:inline-flex; align-items:center; gap:5px; border:1px solid #6b5b79; border-radius:999px; padding:6px 10px; color:#f2e7ff; background:#ffffff0b; text-decoration:none; font-size:11px; font-weight:800; }
     .chat-compose { padding: 14px; border-top: 1px solid var(--line); background: #1d1828; }
     .chat-form { display: flex; gap: 8px; }
     .chat-input { flex: 1; padding: 13px 17px; font-size: 13px; }
@@ -181,6 +189,9 @@
         <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
         {% if user["custom_tag"] %}<span class="role-pill" style="border-color: {{ user['custom_tag_color'] }}; color: {{ user['custom_tag_color'] }}">{{ user["custom_tag"] }}</span>{% endif %}
       </div>
+      <a class="wallet-pill" href="{{ url_for('shop') }}" title="Coin balance">
+        <span aria-hidden="true">🪙</span><span id="wallet-balance">{{ coins }}</span>
+      </a>
       <button class="tools-button" id="open-tools" type="button" aria-label="Open community tools" title="Community tools">🛡️</button>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -246,7 +257,7 @@
         <nav class="channel-list" aria-label="Text channels">
           {% for item in channels %}
           <a class="channel-link" href="{{ url_for('index', channel=item['slug']) }}" {% if item["id"] == channel["id"] %}aria-current="page"{% endif %}>
-            <span class="channel-hash" aria-hidden="true">{% if item["is_staff"] %}🔒{% else %}# {% endif %}</span><span>{{ item["name"] }}</span>
+            <span class="channel-hash" aria-hidden="true">{% if item["is_owner_only"] %}👑{% elif item["is_staff"] %}🔒{% elif item["read_only"] %}📖{% else %}# {% endif %}</span><span>{{ item["name"] }}</span>
           </a>
           {% endfor %}
         </nav>
@@ -275,6 +286,8 @@
         <a class="sidebar-link" href="{{ url_for('profile') }}">🎨 &nbsp; Profile customization</a>
         <a class="sidebar-link" href="{{ url_for('settings') }}">⚙️ &nbsp; Personal settings</a>
         <a class="sidebar-link" href="{{ url_for('shop') }}">🛍️ &nbsp; Shop</a>
+        <a class="sidebar-link" href="{{ url_for('casino') }}">🎰 &nbsp; Casino</a>
+        <a class="sidebar-link" href="{{ url_for('games') }}">♟️ &nbsp; Chess &amp; Checkers</a>
       </div>
       {% if role_rank >= 2 %}
       <details class="staff-panel" id="staff-panel">
@@ -303,7 +316,7 @@
       <div class="panel-head">
         <div class="panel-title">
           <span class="panel-icon" aria-hidden="true">✦</span>
-          <span>{{ "◉" if channel["dm_user1"] is not none else "🔒" if channel["is_staff"] else "#" }} {{ channel_name }} <span class="panel-subtitle">{{ channel["topic"] }}</span></span>
+          <span>{{ "◉" if channel["dm_user1"] is not none else "👑" if channel["is_owner_only"] else "🔒" if channel["is_staff"] else "📖" if channel["read_only"] else "#" }} {{ channel_name }} <span class="panel-subtitle">{{ channel["topic"] }}</span></span>
         </div>
         <span class="live">Live chat</span>
       </div>
@@ -325,11 +338,15 @@
           <div id="dm-filter-list"></div>
         </details>
         {% endif %}
+        <div class="reply-target" id="reply-target" hidden>
+          <span id="reply-target-text"></span>
+          <button class="reply-clear" id="reply-clear" type="button" aria-label="Cancel reply">×</button>
+        </div>
         <form class="chat-form" id="chat-form">
-          <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="Message #thinkbaby…" aria-label="Write a message" required>
-          <button class="send-button" type="submit" aria-label="Send message">↑</button>
+          <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="{{ 'Only the owner can post in this channel.' if not can_send_messages else 'Message #thinkbaby…' }}" aria-label="Write a message" {% if not can_send_messages %}disabled{% else %}required{% endif %}>
+          <button class="send-button" type="submit" aria-label="Send message" {% if not can_send_messages %}disabled{% endif %}>↑</button>
         </form>
-        <div class="chat-hint"><span>Enter to send · /help for staff commands · 1000 chars</span><span>Polling live</span></div>
+        <div class="chat-hint"><span>{{ "Read-only channel · only the owner can post" if not can_send_messages else "Enter to send · /help for staff commands · 1000 chars" }}</span><span>Polling live</span></div>
         <div class="error-line" id="chat-error" role="alert"></div>
       </div>
     </section>
@@ -347,8 +364,13 @@
     const roleRanks = {{ role_ranks|tojson }};
     const roleBadges = {{ role_badges|tojson }};
     const channelSlug = {{ channel["slug"]|tojson }};
+    const canSendMessages = {{ can_send_messages|tojson }};
     const feed = document.getElementById("chat-feed");
     const chatError = document.getElementById("chat-error");
+    const replyTarget = document.getElementById("reply-target");
+    const replyTargetText = document.getElementById("reply-target-text");
+    const messageInput = document.getElementById("message-input");
+    let replyToId = null;
     let firstLoad = true;
     let customEmojis = null;
 
@@ -404,24 +426,29 @@
       time.textContent = new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       metaNodes.push(time);
       meta.append(...metaNodes);
+      const actions = document.createElement("span");
+      actions.className = "message-actions";
       if (message.can_delete && !message.deleted) {
         const remove = document.createElement("button");
-        remove.className = "delete-message";
+        remove.className = "message-action remove";
         remove.type = "button";
-        remove.textContent = "remove";
+        remove.textContent = "🗑";
         remove.setAttribute("aria-label", "Remove message");
+        remove.title = "Remove message";
         remove.addEventListener("click", async () => {
           const response = await api(`/api/messages/${message.id}`, { method: "DELETE" });
           if (!response.ok) chatError.textContent = "Could not remove that message.";
           await loadMessages();
         });
-        meta.append(remove);
+        actions.append(remove);
       }
       if (!message.deleted) {
         const report = document.createElement("button");
-        report.className = "delete-message";
+        report.className = "message-action";
         report.type = "button";
-        report.textContent = "report";
+        report.textContent = "🚩";
+        report.setAttribute("aria-label", "Report message");
+        report.title = "Report message";
         report.addEventListener("click", async () => {
           const reason = window.prompt(`Why are you reporting this message by ${message.username}?`);
           if (!reason || !reason.trim()) return;
@@ -433,8 +460,24 @@
           const data = await response.json();
           chatError.textContent = response.ok ? "Report submitted." : (data.error || "Report failed.");
         });
-        meta.append(report);
+        actions.append(report);
+        if (canSendMessages) {
+          const reply = document.createElement("button");
+          reply.className = "message-action";
+          reply.type = "button";
+          reply.textContent = "↩";
+          reply.setAttribute("aria-label", "Reply to message");
+          reply.title = "Reply";
+          reply.addEventListener("click", () => {
+            replyToId = message.id;
+            replyTargetText.textContent = `Replying to ${message.username}: ${message.content.slice(0, 100)}`;
+            replyTarget.hidden = false;
+            messageInput.focus();
+          });
+          actions.append(reply);
+        }
       }
+      if (actions.childElementCount) meta.append(actions);
       const content = document.createElement("div");
       content.className = "message-text" + (message.deleted ? " removed" : "");
       if (!message.deleted) {
@@ -460,7 +503,14 @@
       } else {
         content.textContent = message.content;
       }
-      main.append(meta, content);
+      if (message.reply_to) {
+        const quote = document.createElement("div");
+        quote.className = "message-reply";
+        quote.textContent = `↩ ${message.reply_to.username}: ${message.reply_to.content}`;
+        main.append(meta, quote, content);
+      } else {
+        main.append(meta, content);
+      }
       article.append(avatar, main);
       feed.append(article);
     }
@@ -489,8 +539,7 @@
 
     document.getElementById("chat-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      const input = document.getElementById("message-input");
-      const content = input.value.trim();
+      const content = messageInput.value.trim();
       if (!content) return;
       chatError.textContent = "";
       if (content.startsWith("/")) {
@@ -502,7 +551,7 @@
           });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Command could not be run.");
-          input.value = "";
+          messageInput.value = "";
           chatError.textContent = data.result
             ? data.result
             : (data.commands ? `Commands: ${data.commands.join(" ")}` : "Command completed.");
@@ -516,15 +565,27 @@
         const response = await api("/api/messages", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content, channel: channelSlug })
+          body: JSON.stringify({ content, channel: channelSlug, reply_to_id: replyToId })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Message could not be sent.");
-        input.value = "";
+        messageInput.value = "";
+        replyToId = null;
+        replyTarget.hidden = true;
+        replyTargetText.textContent = "";
+        document.getElementById("wallet-balance").textContent = data.coins;
+        chatError.textContent = data.coins_earned
+          ? "You earned 5 coins!"
+          : "Coins are awarded once per minute.";
         await loadMessages();
       } catch (error) {
         chatError.textContent = error.message || "Message could not be sent.";
       }
+    });
+    document.getElementById("reply-clear").addEventListener("click", () => {
+      replyToId = null;
+      replyTarget.hidden = true;
+      replyTargetText.textContent = "";
     });
 
     {% if role_rank >= 2 %}

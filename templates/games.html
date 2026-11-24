@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Chess &amp; Checkers · thinkbaby</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f2f2ef; background:#100e18; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:radial-gradient(circle at 15% 0%,#593568,transparent 34rem),#100e18; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 24px; border-bottom:1px solid #ffffff20; background:#171321; }
+    a { color:#eee; text-decoration:none; }
+    .wallet { border:1px solid #77618b; border-radius:999px; padding:8px 13px; color:#f1ddff; }
+    main { width:min(1100px,calc(100% - 28px)); margin:32px auto; }
+    h1 { margin:0 0 6px; } .muted { color:#b7aec8; }
+    .challenge-form { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:18px 0; border:1px solid #514565; border-radius:18px; padding:15px; background:#1b1725; }
+    label { display:grid; gap:5px; color:#d5c9e2; font-size:12px; }
+    select, button { border:1px solid #514565; border-radius:11px; padding:10px 12px; color:#f4eaff; background:#171321; font:inherit; }
+    button { cursor:pointer; }
+    button.primary { border:0; color:#171321; background:linear-gradient(135deg,#f0abfc,#a7f3d0); font-weight:800; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .error { min-height:20px; color:#ffb4b4; font-size:12px; }
+    .challenge-list { display:grid; gap:14px; }
+    .challenge { border:1px solid #594d6e; border-radius:20px; padding:16px; background:linear-gradient(145deg,#282037,#171321); }
+    .challenge-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:9px; }
+    .challenge-actions { display:flex; gap:7px; }
+    .board { display:grid; grid-template-columns:repeat(8,minmax(28px,54px)); width:fit-content; margin:14px auto 4px; overflow:hidden; border:3px solid #6f5f82; border-radius:12px; }
+    .square { display:grid; width:min(11vw,54px); height:min(11vw,54px); place-items:center; border:0; border-radius:0; padding:0; font-size:clamp(20px,5vw,36px); }
+    .square.light { background:#eee2d0; } .square.dark { background:#806b91; }
+    .square.selected { box-shadow:inset 0 0 0 4px #a7f3d0; }
+    .piece.white { color:#fff; text-shadow:0 1px 3px #20182d; }
+    .piece.black { color:#20182d; text-shadow:0 1px 2px #fff8; }
+    .board-status { min-height:18px; color:#d5c9e2; text-align:center; font-size:12px; }
+    .empty { border:1px dashed #514565; border-radius:16px; padding:22px; color:#b7aec8; text-align:center; }
+    @media(max-width:520px) { header { padding:13px 15px; } .challenge-form { align-items:stretch; flex-direction:column; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="{{ url_for('index') }}">← Thinkbaby</a>
+    <a class="wallet" href="{{ url_for('shop') }}">🪙 <strong>{{ coins }}</strong></a>
+  </header>
+  <main>
+    <h1>♟️ Chess &amp; Checkers</h1>
+    <p class="muted">Challenge another member to a turn-based game. These are simplified rules: chess has no check, castling, or en passant; checkers has no forced captures.</p>
+    <form class="challenge-form" id="challenge-form">
+      <label>Member
+        <select id="challenge-user" required>
+          <option value="">Choose someone…</option>
+          {% for member in members %}<option value="{{ member['id'] }}">{{ member["username"] }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Game
+        <select id="challenge-game"><option value="chess">Chess</option><option value="checkers">Checkers</option></select>
+      </label>
+      <button class="primary" type="submit">Send challenge</button>
+    </form>
+    <div class="error" id="games-error" role="alert"></div>
+    <section class="challenge-list" id="challenge-list" aria-live="polite"></section>
+  </main>
+  <script>
+    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const currentUserId = {{ user["id"] }};
+    const list = document.getElementById("challenge-list");
+    const errorLine = document.getElementById("games-error");
+    let selectedGameId = null;
+    let selectedSquare = null;
+    const chessPieces = {
+      wK:"♔", wQ:"♕", wR:"♖", wB:"♗", wN:"♘", wP:"♙",
+      bK:"♚", bQ:"♛", bR:"♜", bB:"♝", bN:"♞", bP:"♟"
+    };
+    async function request(url, body) {
+      const options = {headers:{"X-CSRF-Token":csrf}};
+      if (body !== undefined) {
+        options.method = "POST";
+        options.headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(body);
+      }
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The game request failed.");
+      return data;
+    }
+    function pieceGlyph(game, piece) {
+      if (!piece) return "";
+      if (game === "chess") return chessPieces[piece] || "";
+      return piece.toLowerCase() === "w" ? (piece === "W" ? "♔" : "●") : (piece === "B" ? "♚" : "●");
+    }
+    function showBoard(challenge, card) {
+      const board = document.createElement("div");
+      board.className = "board";
+      const mySide = challenge.challenger_id === currentUserId ? "white" : "black";
+      const canMove = challenge.status === "active" && challenge.turn_user_id === currentUserId;
+      challenge.board_state.board.forEach((row, rowIndex) => row.forEach((piece, colIndex) => {
+        const square = document.createElement("button");
+        square.type = "button";
+        square.className = `square ${(rowIndex + colIndex) % 2 ? "dark" : "light"}`;
+        if (selectedGameId === challenge.id && selectedSquare &&
+            selectedSquare[0] === rowIndex && selectedSquare[1] === colIndex) {
+          square.classList.add("selected");
+        }
+        square.setAttribute("aria-label", `${String.fromCharCode(65 + colIndex)}${8 - rowIndex}${piece ? ` ${piece}` : ""}`);
+        if (piece) {
+          const mark = document.createElement("span");
+          mark.className = `piece ${piece[0].toLowerCase() === "w" ? "white" : "black"}`;
+          mark.textContent = pieceGlyph(challenge.game, piece);
+          square.append(mark);
+        }
+        square.disabled = !canMove;
+        square.addEventListener("click", async () => {
+          if (!canMove) return;
+          if (!selectedSquare || selectedGameId !== challenge.id) {
+            if (!piece || (piece[0].toLowerCase() === "w" ? "white" : "black") !== mySide) return;
+            selectedGameId = challenge.id;
+            selectedSquare = [rowIndex, colIndex];
+            refreshChallenges();
+            return;
+          }
+          const [fromRow, fromCol] = selectedSquare;
+          selectedGameId = null;
+          selectedSquare = null;
+          try {
+            await request(`/api/games/challenges/${challenge.id}/move`, {
+              from_row:fromRow, from_col:fromCol, to_row:rowIndex, to_col:colIndex
+            });
+            errorLine.textContent = "";
+            await refreshChallenges();
+          } catch (error) {
+            errorLine.textContent = error.message;
+            await refreshChallenges();
+          }
+        });
+        board.append(square);
+      }));
+      card.append(board);
+      const status = document.createElement("div");
+      status.className = "board-status";
+      status.textContent = challenge.status === "completed"
+        ? `Winner: ${challenge.winner_name || "unknown"}`
+        : challenge.status === "active"
+          ? (canMove ? "Your turn — choose a piece, then a destination." : `${challenge.turn_name}'s turn`)
+          : challenge.status;
+      card.append(status);
+    }
+    function renderChallenges(challenges) {
+      list.replaceChildren();
+      if (!challenges.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "No challenges yet. Invite someone to play.";
+        list.append(empty);
+        return;
+      }
+      challenges.forEach((challenge) => {
+        const card = document.createElement("article");
+        card.className = "challenge";
+        const head = document.createElement("div");
+        head.className = "challenge-head";
+        const title = document.createElement("strong");
+        title.textContent = `${challenge.game === "chess" ? "Chess" : "Checkers"} · ${challenge.challenger_name} vs ${challenge.challenged_name}`;
+        const actions = document.createElement("div");
+        actions.className = "challenge-actions";
+        if (challenge.status === "pending" && challenge.challenged_id === currentUserId) {
+          for (const [label, accept] of [["Accept", true], ["Decline", false]]) {
+            const button = document.createElement("button");
+            button.textContent = label;
+            button.addEventListener("click", async () => {
+              try {
+                await request(`/api/games/challenges/${challenge.id}/respond`, {accept});
+                errorLine.textContent = "";
+                await refreshChallenges();
+              } catch (error) { errorLine.textContent = error.message; }
+            });
+            actions.append(button);
+          }
+        } else {
+          const status = document.createElement("span");
+          status.className = "muted";
+          status.textContent = challenge.status;
+          actions.append(status);
+        }
+        head.append(title, actions);
+        card.append(head);
+        if (challenge.status === "active" || challenge.status === "completed") showBoard(challenge, card);
+        list.append(card);
+      });
+    }
+    async function refreshChallenges() {
+      try {
+        const data = await request("/api/games/challenges");
+        renderChallenges(data.challenges);
+      } catch (error) { errorLine.textContent = error.message; }
+    }
+    document.getElementById("challenge-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      errorLine.textContent = "";
+      try {
+        await request("/api/games/challenges", {
+          user_id:Number(document.getElementById("challenge-user").value),
+          game:document.getElementById("challenge-game").value
+        });
+        await refreshChallenges();
+      } catch (error) { errorLine.textContent = error.message; }
+    });
+    refreshChallenges();
+    window.setInterval(refreshChallenges, 5000);
+  </script>
+</body>
+</html>

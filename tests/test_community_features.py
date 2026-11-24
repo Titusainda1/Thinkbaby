@@ -4,6 +4,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import app as thinkbaby
 from PIL import Image
@@ -14,8 +15,11 @@ class CommunityFeaturesTest(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database_path = os.path.join(self.temp_dir.name, "thinkbaby.sqlite3")
+        self.upload_dir = os.path.join(self.temp_dir.name, "uploads")
+        os.makedirs(self.upload_dir)
         thinkbaby.app.config.update(
             DATABASE=self.database_path,
+            UPLOAD_FOLDER=self.upload_dir,
             SECRET_KEY="test-secret",
             TESTING=True,
         )
@@ -133,6 +137,9 @@ class CommunityFeaturesTest(unittest.TestCase):
     def test_owner_can_equip_shop_tag(self):
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET coins = 50 WHERE id = ?", (self.owner_id,)
+            )
             item_id = database.execute(
                 "INSERT INTO shop_items (name, emoji, description) "
                 "VALUES ('Cozy', '☁️', 'Calm tag')"
@@ -145,6 +152,15 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["tag"], "Cozy")
+        self.assertTrue(response.get_json()["purchased"])
+        self.assertEqual(response.get_json()["coins"], 0)
+        equipped = self.client.post(
+            "/api/shop/select",
+            json={"item_id": item_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(equipped.get_json()["coins"], 0)
+        self.assertFalse(equipped.get_json()["purchased"])
 
     def test_owner_can_create_emojis_from_image_formats(self):
         for index, image_format in enumerate(("BMP", "JPEG", "GIF", "TIFF", "PNG")):
@@ -172,6 +188,80 @@ class CommunityFeaturesTest(unittest.TestCase):
                     )
                 finally:
                     emoji.close()
+
+    def test_white_emoji_background_becomes_transparent(self):
+        image_data = io.BytesIO()
+        image = Image.new("RGBA", (16, 16), (255, 255, 255, 255))
+        for x in range(4, 12):
+            for y in range(4, 12):
+                image.putpixel((x, y), (250, 40, 100, 255))
+        image.save(image_data, format="PNG")
+        image_data.seek(0)
+        response = self.client.post(
+            "/api/emojis",
+            data={"name": "clearbg", "emoji": (image_data, "white-background.png")},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201, response.get_json())
+        emoji = self.client.get(response.get_json()["url"])
+        with Image.open(io.BytesIO(emoji.data)) as result:
+            self.assertEqual(result.convert("RGBA").getpixel((0, 0))[3], 0)
+            self.assertGreater(result.convert("RGBA").getpixel((8, 8))[3], 0)
+        emoji.close()
+
+    def test_animated_gif_keeps_frames_and_transparent_background(self):
+        frames = []
+        for color in ((250, 40, 100, 255), (40, 160, 250, 255)):
+            frame = Image.new("RGBA", (16, 16), (255, 255, 255, 255))
+            for x in range(4, 12):
+                for y in range(4, 12):
+                    frame.putpixel((x, y), color)
+            frames.append(frame)
+        image_data = io.BytesIO()
+        frames[0].save(
+            image_data,
+            format="GIF",
+            save_all=True,
+            append_images=frames[1:],
+            duration=[100, 100],
+            loop=0,
+            disposal=2,
+        )
+        image_data.seek(0)
+        response = self.client.post(
+            "/api/emojis",
+            data={"name": "movingbg", "emoji": (image_data, "animated.gif")},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201, response.get_json())
+        emoji = self.client.get(response.get_json()["url"])
+        with Image.open(io.BytesIO(emoji.data)) as result:
+            self.assertEqual(result.n_frames, 2)
+            self.assertEqual(result.convert("RGBA").getpixel((0, 0))[3], 0)
+        emoji.close()
+
+    def test_existing_emojis_are_migrated_to_transparent_backgrounds(self):
+        filename = "legacy-white.png"
+        path = os.path.join(self.upload_dir, filename)
+        image = Image.new("RGBA", (16, 16), (255, 255, 255, 255))
+        image.putpixel((8, 8), (230, 20, 50, 255))
+        image.save(path)
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "INSERT INTO custom_emojis (name, filename, created_by) "
+                "VALUES ('legacywhite', ?, ?)",
+                (filename, self.owner_id),
+            )
+            database.execute(
+                "DELETE FROM app_migrations "
+                "WHERE name = 'transparent_custom_emoji_backgrounds'"
+            )
+            database.commit()
+            thinkbaby.init_db()
+        with Image.open(path) as migrated:
+            self.assertEqual(migrated.convert("RGBA").getpixel((0, 0))[3], 0)
+            self.assertEqual(migrated.convert("RGBA").getpixel((8, 8))[3], 255)
 
     def test_emoji_creator_rejects_non_image_files(self):
         response = self.client.post(
@@ -205,6 +295,199 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         response = self.create_member_client().get("/api/messages?channel=staff")
         self.assertEqual(response.status_code, 404)
+
+    def test_owner_links_channel_and_owner_only_read_only_rules(self):
+        member = self.create_member_client()
+        self.assertEqual(self.client.get("/?channel=links").status_code, 200)
+        self.assertEqual(self.client.get("/api/messages?channel=links").status_code, 200)
+        self.assertEqual(member.get("/?channel=links").status_code, 404)
+        self.assertEqual(member.get("/api/messages?channel=links").status_code, 404)
+        with thinkbaby.app.app_context():
+            moderator_id = thinkbaby.get_db().execute(
+                "INSERT INTO users (username, password_hash, role) "
+                "VALUES ('ModOne', ?, 'Moderator')",
+                (generate_password_hash("test-password"),),
+            ).lastrowid
+            thinkbaby.get_db().commit()
+        moderator = thinkbaby.app.test_client()
+        with moderator.session_transaction() as session:
+            session["user_id"] = moderator_id
+            session["_csrf_token"] = "moderator-csrf-token"
+        link_message = self.client.post(
+            "/api/messages",
+            json={"content": "Owner-only link", "channel": "links"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        ).get_json()["message"]
+        self.assertEqual(moderator.get("/?channel=links").status_code, 404)
+        self.assertEqual(
+            moderator.delete(
+                f"/api/messages/{link_message['id']}",
+                headers={"X-CSRF-Token": "moderator-csrf-token"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            moderator.post(
+                "/api/commands",
+                json={"command": f"/delete {link_message['id']}"},
+                headers={"X-CSRF-Token": "moderator-csrf-token"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(member.get("/?channel=rules").status_code, 200)
+        sent = self.client.post(
+            "/api/messages",
+            json={"content": "Be kind", "channel": "rules"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(sent.status_code, 201)
+        denied = member.post(
+            "/api/messages",
+            json={"content": "Not allowed", "channel": "rules"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(denied.status_code, 403)
+        removed = member.delete(
+            f"/api/messages/{sent.get_json()['message']['id']}",
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(removed.status_code, 403)
+
+    def test_message_reward_is_five_coins_once_per_minute(self):
+        def send(content):
+            return self.client.post(
+                "/api/messages",
+                json={"content": content},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            )
+
+        first = send("First message").get_json()
+        second = send("Second message").get_json()
+        self.assertEqual((first["coins_earned"], first["coins"]), (True, 5))
+        self.assertEqual((second["coins_earned"], second["coins"]), (False, 5))
+        with thinkbaby.app.app_context():
+            thinkbaby.get_db().execute(
+                "UPDATE users SET last_coin_reward_at = '2000-01-01T00:00:00Z' "
+                "WHERE id = ?",
+                (self.owner_id,),
+            )
+            thinkbaby.get_db().commit()
+        third = send("Third message").get_json()
+        self.assertEqual((third["coins_earned"], third["coins"]), (True, 10))
+
+    def test_messages_can_reply_only_within_their_channel(self):
+        original = self.client.post(
+            "/api/messages",
+            json={"content": "Original message"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        ).get_json()["message"]
+        response = self.client.post(
+            "/api/messages",
+            json={"content": "A reply", "reply_to_id": original["id"]},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201)
+        messages = self.client.get("/api/messages").get_json()["messages"]
+        self.assertEqual(messages[-1]["reply_to"]["content"], "Original message")
+        invalid = self.client.post(
+            "/api/messages",
+            json={"content": "Bad reply", "reply_to_id": 9999},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_casino_slots_use_coins_and_return_winnings(self):
+        with thinkbaby.app.app_context():
+            thinkbaby.get_db().execute(
+                "UPDATE users SET coins = 10 WHERE id = ?", (self.owner_id,)
+            )
+            thinkbaby.get_db().commit()
+        with patch.object(thinkbaby.secrets, "choice", return_value="🍒"):
+            response = self.client.post(
+                "/api/casino/play",
+                json={"game": "slots", "wager": 2},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["result"]["payout"], 10)
+        self.assertEqual(response.get_json()["result"]["coins"], 18)
+
+    def test_blackjack_can_be_played_to_completion(self):
+        with thinkbaby.app.app_context():
+            thinkbaby.get_db().execute(
+                "UPDATE users SET coins = 10 WHERE id = ?", (self.owner_id,)
+            )
+            thinkbaby.get_db().commit()
+
+        class FixedRandom:
+            def shuffle(self, deck):
+                deck[:] = deck[:-7] + [
+                    "8S", "7S", "6S", "5S", "4S", "3S", "2S"
+                ]
+
+        with patch.object(
+            thinkbaby.secrets, "SystemRandom", return_value=FixedRandom()
+        ):
+            start = self.client.post(
+                "/api/casino/blackjack",
+                json={"wager": 2},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            )
+            self.assertEqual(start.status_code, 201)
+            hand_id = start.get_json()["hand"]["id"]
+            hit = self.client.post(
+                f"/api/casino/blackjack/{hand_id}",
+                json={"action": "hit"},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            )
+            self.assertEqual(hit.status_code, 200)
+            stand = self.client.post(
+                f"/api/casino/blackjack/{hand_id}",
+                json={"action": "stand"},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            )
+        self.assertEqual(stand.status_code, 200)
+        self.assertEqual(stand.get_json()["coins"], 12)
+
+    def test_chess_challenge_requires_acceptance_and_alternating_turns(self):
+        challenge = self.client.post(
+            "/api/games/challenges",
+            json={"user_id": self.member_id, "game": "chess"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(challenge.status_code, 201)
+        challenge_id = challenge.get_json()["challenge"]["id"]
+        member = self.create_member_client()
+        accepted = member.post(
+            f"/api/games/challenges/{challenge_id}/respond",
+            json={"accept": True},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(accepted.status_code, 200)
+        move = self.client.post(
+            f"/api/games/challenges/{challenge_id}/move",
+            json={"from_row": 6, "from_col": 4, "to_row": 4, "to_col": 4},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(move.status_code, 200)
+        self.assertEqual(move.get_json()["challenge"]["turn_user_id"], self.member_id)
+        wrong_turn = self.client.post(
+            f"/api/games/challenges/{challenge_id}/move",
+            json={"from_row": 7, "from_col": 6, "to_row": 5, "to_col": 5},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(wrong_turn.status_code, 403)
+
+    def test_casino_and_board_game_pages_render(self):
+        casino = self.client.get("/casino")
+        games = self.client.get("/games")
+        shop = self.client.get("/shop")
+        self.assertEqual(casino.status_code, 200)
+        self.assertIn(b"Blackjack", casino.data)
+        self.assertEqual(games.status_code, 200)
+        self.assertIn(b"Chess", games.data)
+        self.assertEqual(shop.status_code, 200)
+        self.assertIn(b"25 coins", shop.data)
 
     def test_direct_messages_are_private_and_can_be_filtered_per_user(self):
         owner_dm = self.client.post(
@@ -435,8 +718,26 @@ class CommunityFeaturesTest(unittest.TestCase):
                 column["name"]
                 for column in thinkbaby.get_db().execute("PRAGMA table_info(users)")
             }
+            message_columns = {
+                column["name"]
+                for column in thinkbaby.get_db().execute("PRAGMA table_info(messages)")
+            }
+            channel_columns = {
+                column["name"]
+                for column in thinkbaby.get_db().execute("PRAGMA table_info(channels)")
+            }
+            shop_columns = {
+                column["name"]
+                for column in thinkbaby.get_db().execute("PRAGMA table_info(shop_items)")
+            }
         self.assertEqual((row["content"], row["slug"]), ("Kept message", "general"))
         self.assertIn("email", user_columns)
+        self.assertIn("coins", user_columns)
+        self.assertIn("last_coin_reward_at", user_columns)
+        self.assertIn("reply_to_id", message_columns)
+        self.assertIn("is_owner_only", channel_columns)
+        self.assertIn("read_only", channel_columns)
+        self.assertIn("cost", shop_columns)
 
 
 if __name__ == "__main__":
