@@ -3,3 +3,4 @@ requests>=2.31,<3.0
 beautifulsoup4>=4.12,<5.0
 Pillow>=11.0,<13.0
 gunicorn>=22.0,<24.0; platform_system != "Windows"
+stripe>=5.0,<6.0

@@ -256,7 +256,9 @@
         <button class="logout" type="submit">Sign out</button>
       </form>
     </div>
-  </header>
+  </header><form action="{{ url_for('premium_checkout') }}" method="POST">
+    <button type="submit">Upgrade to Premium</button>
+</form>
 
   <div class="announcement">A little space to think, share, and grow.</div>
   <div class="audio-gate" id="audio-gate" role="dialog" aria-modal="true" aria-labelledby="audio-gate-title">

@@ -8,6 +8,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import stripe
 import time
 import uuid
 from pathlib import Path
@@ -57,6 +58,8 @@ app.config.update(
 app.secret_key = os.environ.get("THINKBABY_SECRET_KEY") or secrets.token_hex(32)
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
+stripe.api_key = os.environ.get("STRIPE_SECRET_KEY")
+STRIPE_PRICE_ID = os.environ.get("STRIPE_PRICE_ID")
 
 def preserve_legacy_uploads(legacy_folder, upload_folder):
     if (
@@ -579,6 +582,7 @@ def init_db():
         "UPDATE users SET avatar_filename = 'thinkbaby.png' "
         "WHERE avatar_filename = 'thinkbaby.gif'"
     )
+    
     database.commit()
     database.execute("BEGIN IMMEDIATE")
     soundboard_migration = database.execute(
@@ -782,8 +786,12 @@ def load_user_and_check_csrf():
             "UPDATE users SET last_seen_at=? WHERE id=?",
             (datetime.now(timezone.utc).isoformat(timespec="seconds"), g.user["id"]),
         )
-        database.commit()
-        g.user = database.execute(
+    try:
+        database.execute("ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+    database.commit()
+    g.user = database.execute(
             "SELECT * FROM users WHERE id=?", (g.user["id"],)
         ).fetchone()
 
@@ -3383,6 +3391,48 @@ def generate_secret():
     """Print a strong secret key for THINKBABY_SECRET_KEY."""
     click.echo(secrets.token_hex(32))
 
+@app.route("/premium/checkout", methods=["POST"])
+def premium_checkout():
+    user_id = session.get("user_id")
+    if not user_id:
+        flash("Please log in before upgrading to Premium.", "error")
+        return redirect(url_for("login"))
 
+    if not stripe.api_key or not STRIPE_PRICE_ID:
+        flash("Payments are not configured yet.", "error")
+        return redirect(request.referrer or "/")
+
+    checkout_session = stripe.checkout.Session.create(
+        line_items=[{"price": STRIPE_PRICE_ID, "quantity": 1}],
+        mode="payment",  # Change to "subscription" if billing monthly
+        client_reference_id=str(user_id),
+        success_url=url_for("premium_success", _external=True)
+        + "?session_id={CHECKOUT_SESSION_ID}",
+        cancel_url=request.referrer or "/",
+    )
+    return redirect(checkout_session.url, code=303)
+
+
+@app.route("/premium/success")
+def premium_success():
+    session_id = request.args.get("session_id")
+    if not session_id:
+        abort(400)
+
+    checkout_session = stripe.checkout.Session.retrieve(session_id)
+    if checkout_session.payment_status == "paid":
+        user_id = checkout_session.client_reference_id or session.get("user_id")
+        if user_id:
+            db = get_db()
+            db.execute(
+                "UPDATE users SET is_premium = 1 WHERE id = ?",
+                (int(user_id),),
+            )
+            db.commit()
+            flash("Welcome to Thinkbaby Premium!", "success")
+    else:
+        flash("Payment was not completed.", "error")
+
+    return redirect("/")
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8080, debug=False)
