@@ -257,6 +257,7 @@
       </form>
     </div>
   </header><form action="{{ url_for('premium_checkout') }}" method="POST">
+     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit">Upgrade to Premium</button>
 </form>
 
