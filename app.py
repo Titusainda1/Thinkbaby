@@ -3392,6 +3392,7 @@ def generate_secret():
     click.echo(secrets.token_hex(32))
 
 @app.route("/premium/checkout", methods=["POST"])
+
 def premium_checkout():
     user_id = session.get("user_id")
     if not user_id:
@@ -3402,14 +3403,18 @@ def premium_checkout():
         flash("Payments are not configured yet.", "error")
         return redirect(request.referrer or "/")
 
+    base_url = request.url_root.rstrip("/")
+    if base_url.startswith("http://") and "localhost" not in base_url and "127.0.0.1" not in base_url:
+        base_url = "https://" + base_url[len("http://"):]
+
     checkout_session = stripe.checkout.Session.create(
         line_items=[{"price": STRIPE_PRICE_ID, "quantity": 1}],
-        mode="payment",  # Change to "subscription" if billing monthly
+        mode="subscription",
         client_reference_id=str(user_id),
-        success_url=url_for("premium_success", _external=True)
-        + "?session_id={CHECKOUT_SESSION_ID}",
-        cancel_url=request.referrer or "/",
+        success_url=base_url + "/premium/success?session_id={CHECKOUT_SESSION_ID}",
+        cancel_url=base_url + "/",
     )
+    
     return redirect(checkout_session.url, code=303)
 
 
