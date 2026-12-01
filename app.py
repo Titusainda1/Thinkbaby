@@ -50,6 +50,7 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("THINKBABY_HTTPS") == "1",
+    SCRAMJET_WISP_URL=os.environ.get("SCRAMJET_WISP_URL", "").strip(),
     UPLOAD_FOLDER=os.environ.get(
         "THINKBABY_UPLOAD_FOLDER",
         os.path.join(os.path.dirname(os.path.abspath(database_path)), "uploads"),
@@ -929,11 +930,21 @@ def add_template_helpers():
 def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    connect_sources = "'self'"
+    script_sources = "'self' 'unsafe-inline'"
+    if request.endpoint == "browser_games" and app.config["SCRAMJET_WISP_URL"]:
+        try:
+            _, wisp_origin = parse_wisp_endpoint(app.config["SCRAMJET_WISP_URL"])
+        except ValueError:
+            pass
+        else:
+            connect_sources += f" data: {wisp_origin}"
+            script_sources += " 'wasm-unsafe-eval'"
     response.headers.setdefault(
         "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        f"default-src 'self'; script-src {script_sources}; "
         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "connect-src 'self'; frame-src 'self'; object-src 'none'; "
+        f"connect-src {connect_sources}; frame-src 'self'; object-src 'none'; "
         "base-uri 'self'; frame-ancestors 'self'",
     )
     return response
@@ -949,6 +960,31 @@ def login_required(view):
         return view(*args, **kwargs)
 
     return wrapped
+
+
+def parse_wisp_endpoint(value):
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("SCRAMJET_WISP_URL must be a valid WSS URL.") from exc
+
+    if (
+        parsed.scheme != "wss"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in {None, 443}
+        or not parsed.path.startswith("/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "SCRAMJET_WISP_URL must use WSS on the standard port without credentials, "
+            "query parameters, or a fragment."
+        )
+
+    return value, f"wss://{parsed.netloc}"
 
 
 def staff_required(minimum_role):
@@ -1427,6 +1463,37 @@ def shop():
 @login_required
 def casino():
     return render_template("casino.html", user=g.user, coins=g.user["coins"])
+
+
+@app.get("/browser-games/sw.js")
+def browser_games_service_worker():
+    response = send_from_directory(
+        app.static_folder,
+        "browser-games-sw.js",
+        mimetype="application/javascript",
+    )
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Service-Worker-Allowed"] = "/browser-games/"
+    return response
+
+
+@app.get("/browser-games/")
+@login_required
+def browser_games():
+    wisp_url = app.config["SCRAMJET_WISP_URL"]
+    wisp_origin = ""
+    if wisp_url:
+        try:
+            wisp_url, wisp_origin = parse_wisp_endpoint(wisp_url)
+        except ValueError as exc:
+            app.logger.error("Invalid SCRAMJET_WISP_URL configuration: %s", exc)
+            abort(503, description="The approved Wisp endpoint is not configured correctly.")
+    return render_template(
+        "browser_games.html",
+        user=g.user,
+        wisp_url=wisp_url,
+        wisp_origin=wisp_origin,
+    )
 
 
 @app.get("/games")
@@ -2364,6 +2431,16 @@ def login():
             database.commit()
             error = "Username or password is incorrect."
     return render_template("auth.html", mode="login", error=error)
+
+
+@app.get("/licenses")
+def licenses():
+    return render_template("licenses.html")
+
+
+@app.get("/LICENSE")
+def license_text():
+    return send_from_directory(app.root_path, "LICENSE", mimetype="text/plain")
 
 
 @app.route("/register", methods=["GET", "POST"])

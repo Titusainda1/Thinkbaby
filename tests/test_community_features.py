@@ -1190,6 +1190,74 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(shop.status_code, 200)
         self.assertIn(b"2000 coins", shop.data)
 
+    def test_browser_games_requires_login_and_uses_configured_wisp(self):
+        anonymous = thinkbaby.app.test_client()
+        response = anonymous.get("/browser-games/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.location)
+
+        original_wisp_url = thinkbaby.app.config["SCRAMJET_WISP_URL"]
+        thinkbaby.app.config["SCRAMJET_WISP_URL"] = "wss://wisp.example/wisp/"
+        try:
+            page = self.client.get("/browser-games/")
+        finally:
+            thinkbaby.app.config["SCRAMJET_WISP_URL"] = original_wisp_url
+
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"Browser games", page.data)
+        self.assertIn(b"wss://wisp.example/wisp/", page.data)
+        self.assertIn(
+            "connect-src 'self' data: wss://wisp.example",
+            page.headers["Content-Security-Policy"],
+        )
+        self.assertIn(
+            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+            page.headers["Content-Security-Policy"],
+        )
+
+    def test_browser_games_service_worker_has_scoped_uncached_response(self):
+        response = self.client.get("/browser-games/sw.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("shouldRoute", response.get_data(as_text=True))
+        self.assertEqual(response.headers["Service-Worker-Allowed"], "/browser-games/")
+        self.assertEqual(response.headers["Cache-Control"], "no-cache")
+        response.close()
+
+    def test_browser_games_runtime_assets_are_available(self):
+        for path in (
+            "/static/scramjet/browser-games.js",
+            "/static/scramjet/scramjet.js",
+            "/static/scramjet/scramjet.wasm",
+            "/static/scramjet/controller/controller.api.js",
+            "/static/scramjet/controller/controller.inject.js",
+            "/static/scramjet/controller/controller.sw.js",
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                response.close()
+
+    def test_browser_games_rejects_invalid_wisp_configuration(self):
+        original_wisp_url = thinkbaby.app.config["SCRAMJET_WISP_URL"]
+        thinkbaby.app.config["SCRAMJET_WISP_URL"] = "https://wisp.example/wisp/"
+        try:
+            response = self.client.get("/browser-games/")
+        finally:
+            thinkbaby.app.config["SCRAMJET_WISP_URL"] = original_wisp_url
+
+        self.assertEqual(response.status_code, 503)
+
+    def test_licenses_page_exposes_license_and_source(self):
+        page = self.client.get("/licenses")
+        license_response = self.client.get("/LICENSE")
+
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"AGPL-3.0-only", page.data)
+        self.assertIn(b"github.com/Titusainda1/Thinkbaby", page.data)
+        self.assertEqual(license_response.status_code, 200)
+        self.assertIn(b"GNU AFFERO GENERAL PUBLIC LICENSE", license_response.data)
+        license_response.close()
+
     def test_direct_messages_are_private_and_can_be_filtered_per_user(self):
         owner_dm = self.client.post(
             "/api/dms",

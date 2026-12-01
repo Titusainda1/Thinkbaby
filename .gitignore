@@ -2,3 +2,4 @@
 __pycache__/
 instance/
 .env
+browser_proxy/node_modules/

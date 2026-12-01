@@ -18,6 +18,7 @@ domains to get around network filtering.
    | `THINKBABY_UPLOAD_FOLDER` | `/data/uploads` |
    | `THINKBABY_HTTPS` | `1` |
    | `THINKBABY_SECRET_KEY` | A private random secret, generated with `python -c "import secrets; print(secrets.token_hex(32))"` |
+   | `SCRAMJET_WISP_URL` | `wss://wisp.terbiumon.top/wisp/` (only if this endpoint remains approved by the school and Wisp operator) |
 
    Keep the secret out of source control and do not share it in chat. The
    volume is required because the service's filesystem is otherwise ephemeral;
@@ -38,8 +39,27 @@ domains to get around network filtering.
    service shell (replace `Titus` with the configured owner username). Enter
    the new password at the hidden prompt; do not put it in a command or source
    file.
-5. Enable the Railway-provided domain only after confirming the service and
+5. The `/browser-games/` page is available to signed-in users when
+   `SCRAMJET_WISP_URL` is configured. The Wisp URL is public client-side
+   configuration, not a secret. Use only a Wisp endpoint and game destinations
+   authorized by the school and the endpoint operator.
+6. Enable the Railway-provided domain only after confirming the service and
    domain are allowed by the network administrator. If access is blocked,
    request an allowlist exception from that administrator.
+
+## Rebuilding the browser-game assets
+
+The compiled Scramjet assets are checked in under `static/scramjet/`, so the
+Railway Python service does not need Node.js at runtime. To regenerate them,
+use Node.js 22.12 or newer, or Node.js 24 or newer:
+
+```sh
+cd browser_proxy
+npm ci
+npm run build
+```
+
+The integrated application is licensed under AGPL-3.0-only. See `LICENSE` and
+the in-app Licenses page for the license text and component notices.
 
 Do not add secrets or database files to this repository.
