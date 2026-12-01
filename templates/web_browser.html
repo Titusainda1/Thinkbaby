@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Web browser · thinkbaby</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f2f2ef; background:#100e18; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:radial-gradient(circle at 15% 0%,#593568,transparent 34rem),#100e18; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 24px; border-bottom:1px solid #ffffff20; background:#171321; }
+    a { color:#eee; text-decoration:none; }
+    .header-links, .browser-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    main { width:min(1200px,calc(100% - 28px)); margin:28px auto; }
+    h1 { margin:0 0 6px; }
+    .muted { color:#b7aec8; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    .browser { margin-top:18px; border:1px solid #594d6e; border-radius:18px; padding:14px; background:#1b1725; }
+    .browser-controls { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; }
+    .browser-controls input, .browser-controls button { min-height:42px; border:1px solid #514565; border-radius:11px; padding:9px 12px; color:#f4eaff; background:#171321; font:inherit; }
+    .browser-controls input { width:100%; min-width:0; }
+    .browser-controls button { cursor:pointer; }
+    .browser-controls button.primary { border:0; color:#171321; background:linear-gradient(135deg,#f0abfc,#a7f3d0); font-weight:800; }
+    .browser-controls button:disabled { opacity:.45; cursor:not-allowed; }
+    .browser-frame { display:block; width:100%; height:min(72vh,780px); min-height:420px; margin-top:12px; border:1px solid #514565; border-radius:12px; background:#fff; }
+    .status { min-height:20px; margin:10px 0 0; color:#d5c9e2; font-size:12px; }
+    .error { color:#ffb4b4; }
+    .setup-notice { border:1px solid #806c98; border-radius:12px; padding:14px; background:#ffffff0b; }
+    .legal-notice { padding:18px; color:#b7aec8; text-align:center; font-size:12px; }
+    .legal-notice a { text-decoration:underline; }
+    @media(max-width:640px) {
+      header { align-items:flex-start; flex-direction:column; padding:12px 14px; }
+      .browser-controls { grid-template-columns:1fr 1fr; }
+      .browser-controls input { grid-column:1/-1; }
+      .browser-controls button.primary { grid-column:1/-1; }
+      .browser-frame { min-height:55vh; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="{{ url_for('index') }}">← Thinkbaby</a>
+    <nav class="header-links" aria-label="Game pages">
+      <a href="{{ url_for('games') }}">♟️ Chess &amp; Checkers</a>
+      <a href="{{ url_for('casino') }}">🎰 Casino</a>
+    </nav>
+  </header>
+  <main>
+    <h1>🕹️ Browser games</h1>
+    <p class="muted">Open a game site in this browser window using the Wisp service configured by Thinkbaby. Use only destinations approved by your school; the Wisp operator may observe connection metadata. Do not enter sensitive credentials.</p>
+    {% if not wisp_url %}
+    <section class="setup-notice" role="status">
+      Browser games are not configured yet. An administrator must set the
+      <code>SCRAMJET_WISP_URL</code> service variable to the approved secure Wisp endpoint.
+    </section>
+    {% else %}
+    <section class="browser" aria-label="Browser games">
+      <form class="browser-controls" id="browser-form">
+        <label class="sr-only" for="game-url">Game website URL</label>
+        <input id="game-url" type="text" inputmode="url" autocomplete="url" placeholder="https://approved-game.example" required>
+        <button class="primary" type="submit">Open site</button>
+        <button id="browser-back" type="button" disabled>Back</button>
+        <button id="browser-forward" type="button" disabled>Forward</button>
+        <button id="browser-reload" type="button" disabled>Reload</button>
+      </form>
+      <p class="status" id="browser-status" aria-live="polite">Starting the game browser…</p>
+      <iframe class="browser-frame" id="game-frame" title="Browser game" allow="fullscreen; gamepad"></iframe>
+    </section>
+    <script>
+      window.THINKBABY_WISP_URL = {{ wisp_url|tojson }};
+    </script>
+    <script src="{{ url_for('static', filename='scramjet/scramjet.js') }}"></script>
+    <script src="{{ url_for('static', filename='scramjet/controller/controller.api.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='scramjet/browser-games.js') }}"></script>
+    {% endif %}
+  </main>
+  <footer class="legal-notice">
+    Thinkbaby is free software under AGPL-3.0-only.
+    <a href="{{ url_for('licenses') }}">Licenses, warranty notice, and source code</a>
+  </footer>
+</body>
+</html>

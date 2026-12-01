@@ -1190,16 +1190,16 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(shop.status_code, 200)
         self.assertIn(b"2000 coins", shop.data)
 
-    def test_browser_games_requires_login_and_uses_configured_wisp(self):
+    def test_web_browser_requires_login_and_uses_configured_wisp(self):
         anonymous = thinkbaby.app.test_client()
-        response = anonymous.get("/browser-games/")
+        response = anonymous.get("/web-browser/")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.location)
 
         original_wisp_url = thinkbaby.app.config["SCRAMJET_WISP_URL"]
         thinkbaby.app.config["SCRAMJET_WISP_URL"] = "wss://wisp.example/wisp/"
         try:
-            page = self.client.get("/browser-games/")
+            page = self.client.get("/web-browser/")
         finally:
             thinkbaby.app.config["SCRAMJET_WISP_URL"] = original_wisp_url
 
@@ -1214,6 +1214,61 @@ class CommunityFeaturesTest(unittest.TestCase):
             "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
             page.headers["Content-Security-Policy"],
         )
+
+    def test_local_game_library_lists_and_sandboxes_downloaded_games(self):
+        anonymous = thinkbaby.app.test_client()
+        response = anonymous.get("/game-library/catalog.json")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.location)
+
+        original_base_url = thinkbaby.app.config["GAME_LIBRARY_BASE_URL"]
+        thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = "https://games.example/Thinkbaby/"
+        try:
+            page = self.client.get("/browser-games/")
+        finally:
+            thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = original_base_url
+
+        catalog_response = self.client.get("/game-library/catalog.json")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"Games library", page.data)
+        self.assertIn(b"sandbox=\"allow-scripts allow-same-origin", page.data)
+        self.assertIn(
+            b"const gameLibraryBaseUrl = \"https://games.example/Thinkbaby/\";",
+            page.data,
+        )
+        self.assertIn(
+            "frame-src 'self' https://games.example",
+            page.headers["Content-Security-Policy"],
+        )
+        self.assertEqual(catalog_response.status_code, 200)
+
+        catalog = catalog_response.get_json()
+        catalog_response.close()
+        self.assertEqual(len(catalog), 1286)
+        game = next(item for item in catalog if item["filename"] == "cl2048.html")
+        self.assertEqual(game["title"], "2048")
+        game_path = os.path.join(thinkbaby.app.root_path, "game_files", game["path"])
+        self.assertTrue(os.path.isfile(game_path))
+
+    def test_game_library_rejects_an_invalid_host_configuration(self):
+        original_base_url = thinkbaby.app.config["GAME_LIBRARY_BASE_URL"]
+        thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = "http://games.example/"
+        try:
+            response = self.client.get("/browser-games/")
+        finally:
+            thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = original_base_url
+
+        self.assertEqual(response.status_code, 503)
+
+    def test_game_library_rejects_same_origin_configuration(self):
+        original_base_url = thinkbaby.app.config["GAME_LIBRARY_BASE_URL"]
+        thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = "http://localhost/"
+        try:
+            response = self.client.get("/browser-games/")
+        finally:
+            thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = original_base_url
+
+        self.assertEqual(response.status_code, 503)
 
     def test_browser_games_service_worker_has_scoped_uncached_response(self):
         response = self.client.get("/browser-games/sw.js")
@@ -1237,11 +1292,11 @@ class CommunityFeaturesTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 response.close()
 
-    def test_browser_games_rejects_invalid_wisp_configuration(self):
+    def test_web_browser_rejects_invalid_wisp_configuration(self):
         original_wisp_url = thinkbaby.app.config["SCRAMJET_WISP_URL"]
         thinkbaby.app.config["SCRAMJET_WISP_URL"] = "https://wisp.example/wisp/"
         try:
-            response = self.client.get("/browser-games/")
+            response = self.client.get("/web-browser/")
         finally:
             thinkbaby.app.config["SCRAMJET_WISP_URL"] = original_wisp_url
 

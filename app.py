@@ -53,6 +53,10 @@ app.config.update(
     SCRAMJET_WISP_URL=os.environ.get(
         "SCRAMJET_WISP_URL", "wss://wisp.terbiumon.top/wisp/"
     ).strip(),
+    GAME_LIBRARY_BASE_URL=os.environ.get(
+        "GAME_LIBRARY_BASE_URL",
+        "https://titusainda1.github.io/Thinkbaby/",
+    ).strip(),
     UPLOAD_FOLDER=os.environ.get(
         "THINKBABY_UPLOAD_FOLDER",
         os.path.join(os.path.dirname(os.path.abspath(database_path)), "uploads"),
@@ -933,8 +937,9 @@ def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     connect_sources = "'self'"
+    frame_sources = "'self'"
     script_sources = "'self' 'unsafe-inline'"
-    if request.endpoint == "browser_games" and app.config["SCRAMJET_WISP_URL"]:
+    if request.endpoint == "web_browser" and app.config["SCRAMJET_WISP_URL"]:
         try:
             _, wisp_origin = parse_wisp_endpoint(app.config["SCRAMJET_WISP_URL"])
         except ValueError:
@@ -942,11 +947,20 @@ def add_security_headers(response):
         else:
             connect_sources += f" data: {wisp_origin}"
             script_sources += " 'wasm-unsafe-eval'"
+    if request.endpoint == "browser_games":
+        try:
+            _, game_library_origin = parse_game_library_base_url(
+                app.config["GAME_LIBRARY_BASE_URL"]
+            )
+        except ValueError:
+            pass
+        else:
+            frame_sources += f" {game_library_origin}"
     response.headers.setdefault(
         "Content-Security-Policy",
         f"default-src 'self'; script-src {script_sources}; "
         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        f"connect-src {connect_sources}; frame-src 'self'; object-src 'none'; "
+        f"connect-src {connect_sources}; frame-src {frame_sources}; object-src 'none'; "
         "base-uri 'self'; frame-ancestors 'self'",
     )
     return response
@@ -987,6 +1001,37 @@ def parse_wisp_endpoint(value):
         )
 
     return value, f"wss://{parsed.netloc}"
+
+
+def parse_game_library_base_url(value):
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("GAME_LIBRARY_BASE_URL must be a valid HTTPS URL.") from exc
+
+    local_http = parsed.scheme == "http" and parsed.hostname in {
+        "localhost",
+        "127.0.0.1",
+        "::1",
+    }
+    if (
+        (parsed.scheme != "https" and not local_http)
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or (parsed.scheme == "https" and port not in {None, 443})
+        or not parsed.path.startswith("/")
+        or not parsed.path.endswith("/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "GAME_LIBRARY_BASE_URL must use HTTPS and end with a slash, "
+            "without credentials, query parameters, or a fragment."
+        )
+
+    return value, f"{parsed.scheme}://{parsed.netloc}"
 
 
 def staff_required(minimum_role):
@@ -1482,6 +1527,45 @@ def browser_games_service_worker():
 @app.get("/browser-games/")
 @login_required
 def browser_games():
+    base_url = app.config["GAME_LIBRARY_BASE_URL"]
+    try:
+        base_url, _ = parse_game_library_base_url(base_url)
+    except ValueError as exc:
+        app.logger.error("Invalid GAME_LIBRARY_BASE_URL configuration: %s", exc)
+        abort(503, description="The game library host is not configured correctly.")
+    game_origin = urlsplit(base_url)
+    app_origin = urlsplit(request.url_root)
+    game_port = game_origin.port or (443 if game_origin.scheme == "https" else 80)
+    app_port = app_origin.port or (443 if app_origin.scheme == "https" else 80)
+    if (
+        game_origin.scheme.lower() == app_origin.scheme.lower()
+        and game_origin.hostname == app_origin.hostname
+        and game_port == app_port
+    ):
+        app.logger.error("GAME_LIBRARY_BASE_URL must use a separate origin.")
+        abort(503, description="The game library must use a separate origin.")
+    return render_template(
+        "game_library.html",
+        user=g.user,
+        game_library_base_url=base_url,
+    )
+
+
+@app.get("/game-library/catalog.json")
+@login_required
+def game_library_catalog():
+    response = send_from_directory(
+        os.path.join(app.static_folder, "games"),
+        "catalog.json",
+        mimetype="application/json",
+    )
+    response.headers["Cache-Control"] = "private, no-cache"
+    return response
+
+
+@app.get("/web-browser/")
+@login_required
+def web_browser():
     wisp_url = app.config["SCRAMJET_WISP_URL"]
     wisp_origin = ""
     if wisp_url:
@@ -1491,7 +1575,7 @@ def browser_games():
             app.logger.error("Invalid SCRAMJET_WISP_URL configuration: %s", exc)
             abort(503, description="The approved Wisp endpoint is not configured correctly.")
     return render_template(
-        "browser_games.html",
+        "web_browser.html",
         user=g.user,
         wisp_url=wisp_url,
         wisp_origin=wisp_origin,
