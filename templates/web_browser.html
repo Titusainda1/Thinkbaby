@@ -41,9 +41,12 @@
 <body>
   <header>
     <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <nav class="header-links" aria-label="Game pages">
-      <a href="{{ url_for('games') }}">♟️ Chess &amp; Checkers</a>
-      <a href="{{ url_for('casino') }}">🎰 Casino</a>
+    <nav class="header-links" aria-label="Thinkbaby pages">
+      <a href="{{ url_for('browser_games') }}">Games</a>
+      <a href="{{ url_for('web_browser') }}" aria-current="page">Browser</a>
+      <a href="{{ url_for('moderation_rules') }}">Rules</a>
+      <a href="{{ url_for('staff_applications') }}">Staff applications</a>
+      <a href="{{ url_for('premium') }}">Premium</a>
     </nav>
   </header>
   <main>

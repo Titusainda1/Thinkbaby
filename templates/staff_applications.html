@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Staff applications · thinkbaby</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f2f2ef; background:#100e18; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:radial-gradient(circle at 15% 0%,#593568,transparent 34rem),#100e18; }
+    a { color:#eee; text-decoration:none; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px 24px; border-bottom:1px solid #ffffff20; background:#171321; }
+    .brand { font-size:17px; font-weight:800; }
+    nav { display:flex; flex-wrap:wrap; gap:8px; }
+    nav a { border:1px solid #514565; border-radius:999px; padding:8px 12px; color:#e7def1; background:#ffffff08; font-size:12px; }
+    nav a:hover, nav a[aria-current="page"] { border-color:#a78bc5; background:#704a9238; }
+    main { width:min(980px,calc(100% - 28px)); margin:32px auto; }
+    h1 { margin:0 0 8px; font-size:clamp(28px,5vw,40px); }
+    h2 { margin:0 0 12px; font-size:20px; }
+    .muted { color:#b7aec8; line-height:1.6; }
+    .panel, .application-card { margin-top:18px; border:1px solid #514565; border-radius:18px; padding:20px; background:linear-gradient(145deg,#282037,#171321); }
+    .application-form, .review-form { display:grid; gap:12px; }
+    label { display:grid; gap:6px; color:#ded3ec; font-size:13px; font-weight:650; }
+    input, select, textarea, button { border:1px solid #514565; border-radius:10px; padding:11px 12px; color:#f4eaff; background:#171321; font:inherit; }
+    textarea { min-height:105px; resize:vertical; line-height:1.5; }
+    button { cursor:pointer; font-weight:750; }
+    button.primary { border:0; color:#171321; background:linear-gradient(135deg,#f0abfc,#a7f3d0); }
+    button.danger { border-color:#80545a; color:#ffdede; background:#5a2934; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:3px solid #c084fc; outline-offset:2px; }
+    .notice { margin:14px 0; border:1px solid #806c98; border-radius:12px; padding:12px 14px; color:#e7dcf3; background:#ffffff0b; }
+    .notice.error { border-color:#9b5656; color:#ffd1d1; }
+    .notice.success { border-color:#4e8d73; color:#c8ffe3; }
+    .application-card { display:grid; gap:12px; }
+    .answer { border-left:2px solid #9075ad; padding-left:12px; }
+    .answer strong { display:block; margin-bottom:4px; }
+    .answer p { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+    .review-form { grid-template-columns:minmax(0,1fr) 120px auto auto; align-items:end; }
+    .review-form label { font-size:12px; }
+    footer { padding:18px; color:#b7aec8; text-align:center; font-size:12px; }
+    @media(max-width:700px) { header { align-items:flex-start; flex-direction:column; padding:13px 15px; } nav { gap:6px; } nav a { padding:7px 9px; } .panel, .application-card { padding:15px; } .review-form { grid-template-columns:1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ url_for('index') }}">Thinkbaby</a>
+    <nav aria-label="Main navigation">
+      <a href="{{ url_for('browser_games') }}">Games</a>
+      <a href="{{ url_for('web_browser') }}">Browser</a>
+      <a href="{{ url_for('moderation_rules') }}">Rules</a>
+      <a href="{{ url_for('staff_applications') }}" aria-current="page">Staff applications</a>
+      <a href="{{ url_for('premium') }}">Premium</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Staff applications</h1>
+    <p class="muted">Applications are stored privately in Thinkbaby and reviewed only by Titus; no email is sent. Applying does not guarantee a staff role. Please answer honestly and use examples where you can.</p>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+      <div class="notice {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% if application and application["status"] == "pending" %}
+    <section class="panel" aria-live="polite">
+      <h2>Application submitted</h2>
+      <p class="muted">Your request for {{ application["requested_role"] }} is waiting for Titus to review it.</p>
+    </section>
+    {% elif application and application["status"] == "approved" %}
+    <section class="panel" aria-live="polite">
+      <h2>Application approved</h2>
+      <p class="muted">Titus assigned you the {{ application["assigned_role"] }} role{% if application["trial_days"] %} for {{ application["trial_days"] }} days{% endif %}.</p>
+    </section>
+    {% elif can_apply %}
+    {% if application and application["status"] == "declined" %}
+    <section class="notice">Your last application was declined. You can submit an updated application below.</section>
+    {% endif %}
+    <section class="panel">
+      <h2>Tell us about yourself</h2>
+      <form class="application-form" method="post" action="{{ url_for('submit_staff_application') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="requested-role">Which role are you applying for?
+          <select id="requested-role" name="requested_role" required>
+            <option value="">Choose a role</option>
+            <option value="Moderator">Moderator</option>
+            <option value="Admin">Admin</option>
+            <option value="Trial Mod">Temporary moderator (1–7 days)</option>
+          </select>
+        </label>
+        <label for="motivation">Why do you think you should be staff?
+          <textarea id="motivation" name="motivation" minlength="15" maxlength="1200" required></textarea>
+        </label>
+        <label for="scenario-one">A member is repeatedly harassing someone in chat. What would you do first, and when would you escalate it?
+          <textarea id="scenario-one" name="scenario_one" minlength="15" maxlength="1200" required></textarea>
+        </label>
+        <label for="scenario-two">A friend breaks a community rule. How would you handle the situation fairly?
+          <textarea id="scenario-two" name="scenario_two" minlength="15" maxlength="1200" required></textarea>
+        </label>
+        <label for="scenario-three">Two members report each other after an argument. How would you review what happened?
+          <textarea id="scenario-three" name="scenario_three" minlength="15" maxlength="1200" required></textarea>
+        </label>
+        <button class="primary" type="submit">Submit application</button>
+      </form>
+    </section>
+    {% elif not is_reviewer %}
+    <section class="panel">
+      <h2>Member applications</h2>
+      <p class="muted">Staff applications are open to community members. If your application is approved, the reviewer will assign the appropriate role.</p>
+    </section>
+    {% endif %}
+
+    {% if is_reviewer %}
+    <section class="panel">
+      <h2>Private review inbox</h2>
+      <p class="muted">Only the Titus Owner account can see and review application answers.</p>
+      {% if not applications %}
+      <p class="muted">There are no pending applications.</p>
+      {% endif %}
+      {% for item in applications %}
+      <article class="application-card">
+        <div><strong>{{ item["username"] }}</strong> · requested {{ item["requested_role"] }} · {{ item["submitted_at"] }}</div>
+        <div class="answer"><strong>Why staff?</strong><p>{{ item["motivation"] }}</p></div>
+        <div class="answer"><strong>Harassment scenario</strong><p>{{ item["scenario_one"] }}</p></div>
+        <div class="answer"><strong>Friend breaking rules</strong><p>{{ item["scenario_two"] }}</p></div>
+        <div class="answer"><strong>Conflicting reports</strong><p>{{ item["scenario_three"] }}</p></div>
+        <form class="review-form" method="post" action="{{ url_for('review_staff_application', application_id=item['id']) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label>Assign role
+            <select name="role" required>
+              <option value="Moderator">Moderator</option>
+              <option value="Admin">Admin</option>
+              <option value="Trial Mod">Temporary moderator</option>
+            </select>
+          </label>
+          <label>Temp days
+            <input type="number" name="trial_days" min="1" max="7" value="3">
+          </label>
+          <button class="primary" type="submit" name="decision" value="approve">Approve</button>
+          <button class="danger" type="submit" name="decision" value="decline">Decline</button>
+        </form>
+      </article>
+      {% endfor %}
+    </section>
+    {% endif %}
+  </main>
+  <footer>Thinkbaby staff applications</footer>
+</body>
+</html>

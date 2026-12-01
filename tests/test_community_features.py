@@ -622,6 +622,51 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["role"], "Moderator")
 
+    def test_initial_staff_role_reset_migration_runs_only_once(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            admin_id = database.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                ("ExistingAdmin", generate_password_hash("test-password"), "Admin"),
+            ).lastrowid
+            trial_id = database.execute(
+                """
+                INSERT INTO users
+                    (username, password_hash, role, trial_mod_until)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    "ExistingTrialMod",
+                    generate_password_hash("test-password"),
+                    "Trial Mod",
+                    "2099-01-01T00:00:00+00:00",
+                ),
+            ).lastrowid
+            database.execute(
+                "DELETE FROM app_migrations WHERE name = 'initial_staff_role_reset_v1'"
+            )
+            database.commit()
+
+            thinkbaby.init_db()
+            reset_roles = database.execute(
+                "SELECT id, role, trial_mod_until FROM users WHERE id IN (?, ?)",
+                (admin_id, trial_id),
+            ).fetchall()
+            self.assertEqual({row["role"] for row in reset_roles}, {"Member"})
+            self.assertTrue(all(row["trial_mod_until"] is None for row in reset_roles))
+
+            database.execute(
+                "UPDATE users SET role = 'Moderator' WHERE id = ?", (admin_id,)
+            )
+            database.commit()
+            thinkbaby.init_db()
+            self.assertEqual(
+                database.execute(
+                    "SELECT role FROM users WHERE id = ?", (admin_id,)
+                ).fetchone()["role"],
+                "Moderator",
+            )
+
     def test_owner_can_assign_timed_trial_moderator(self):
         response = self.client.post(
             "/api/roles",
@@ -1190,6 +1235,155 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(shop.status_code, 200)
         self.assertIn(b"2000 coins", shop.data)
 
+    def test_moderation_rules_are_public_and_staff_applications_require_login(self):
+        rules = thinkbaby.app.test_client().get("/moderation-rules/")
+        anonymous_application = thinkbaby.app.test_client().get(
+            "/staff-applications/"
+        )
+        member_application = self.create_member_client().get("/staff-applications/")
+
+        self.assertEqual(rules.status_code, 200)
+        self.assertIn(b"Protect privacy", rules.data)
+        self.assertEqual(anonymous_application.status_code, 302)
+        self.assertIn("/login", anonymous_application.location)
+        self.assertEqual(member_application.status_code, 200)
+        self.assertIn(b"Why do you think you should be staff?", member_application.data)
+        self.assertIn(b"Temporary moderator", member_application.data)
+
+    def test_staff_application_is_private_and_owner_can_assign_trial_role(self):
+        member = self.create_member_client()
+        answers = {
+            "csrf_token": "member-csrf-token",
+            "requested_role": "Moderator",
+            "motivation": "I want to help members feel safe and welcome here.",
+            "scenario_one": "I would stop the harassment, document what happened, and escalate serious threats.",
+            "scenario_two": "I would apply the same rules to my friend and explain the action calmly.",
+            "scenario_three": "I would review the context from both sides before taking a fair, proportionate action.",
+        }
+        submitted = member.post("/staff-applications/", data=answers)
+        self.assertEqual(submitted.status_code, 302)
+
+        owner_page = self.client.get("/staff-applications/")
+        self.assertEqual(owner_page.status_code, 200)
+        self.assertIn(b"help members feel safe and welcome", owner_page.data)
+        owner_home = self.client.get("/")
+        self.assertIn(b'class="site-tab-count">1</span>', owner_home.data)
+
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            application_id = database.execute(
+                "SELECT id FROM staff_applications WHERE applicant_id = ?",
+                (self.member_id,),
+            ).fetchone()["id"]
+            second_owner_id = database.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                ("TungTung", generate_password_hash("test-password"), "Owner"),
+            ).lastrowid
+            database.commit()
+
+        second_owner = thinkbaby.app.test_client()
+        with second_owner.session_transaction() as session:
+            session["user_id"] = second_owner_id
+            session["_csrf_token"] = "second-owner-csrf"
+        private_page = second_owner.get("/staff-applications/")
+        second_owner_home = second_owner.get("/")
+        denied_review = second_owner.post(
+            f"/staff-applications/{application_id}/review",
+            data={
+                "csrf_token": "second-owner-csrf",
+                "decision": "approve",
+                "role": "Admin",
+            },
+        )
+        self.assertNotIn(b"help members feel safe and welcome", private_page.data)
+        self.assertNotIn(b'site-tab-count">1</span>', second_owner_home.data)
+        self.assertEqual(denied_review.status_code, 403)
+
+        approved = self.client.post(
+            f"/staff-applications/{application_id}/review",
+            data={
+                "csrf_token": "test-csrf-token",
+                "decision": "approve",
+                "role": "Trial Mod",
+                "trial_days": "3",
+            },
+        )
+        self.assertEqual(approved.status_code, 302)
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            user = database.execute(
+                "SELECT role, trial_mod_until FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+            application = database.execute(
+                "SELECT status, assigned_role, trial_days, reviewed_by "
+                "FROM staff_applications WHERE id = ?",
+                (application_id,),
+            ).fetchone()
+        self.assertEqual(user["role"], "Trial Mod")
+        self.assertIsNotNone(user["trial_mod_until"])
+        self.assertEqual(application["status"], "approved")
+        self.assertEqual(application["assigned_role"], "Trial Mod")
+        self.assertEqual(application["trial_days"], 3)
+        self.assertEqual(application["reviewed_by"], self.owner_id)
+
+    def test_staff_application_rejects_short_answers_and_duplicate_pending_forms(self):
+        member = self.create_member_client()
+        invalid = member.post(
+            "/staff-applications/",
+            data={
+                "csrf_token": "member-csrf-token",
+                "requested_role": "Admin",
+                "motivation": "Too short",
+                "scenario_one": "Too short",
+                "scenario_two": "Too short",
+                "scenario_three": "Too short",
+            },
+        )
+        self.assertEqual(invalid.status_code, 302)
+        with thinkbaby.app.app_context():
+            count = thinkbaby.get_db().execute(
+                "SELECT COUNT(*) AS count FROM staff_applications"
+            ).fetchone()["count"]
+        self.assertEqual(count, 0)
+
+        valid_answers = {
+            "csrf_token": "member-csrf-token",
+            "requested_role": "Moderator",
+            "motivation": "I want to help members feel safe and welcome here.",
+            "scenario_one": "I would stop the harassment and ask an admin for help if needed.",
+            "scenario_two": "I would apply the rules consistently even when the member is my friend.",
+            "scenario_three": "I would review the context from both sides before deciding what action is fair.",
+        }
+        first = member.post("/staff-applications/", data=valid_answers)
+        duplicate = member.post("/staff-applications/", data=valid_answers)
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(duplicate.status_code, 302)
+        with thinkbaby.app.app_context():
+            count = thinkbaby.get_db().execute(
+                "SELECT COUNT(*) AS count FROM staff_applications"
+            ).fetchone()["count"]
+        self.assertEqual(count, 1)
+
+    def test_premium_page_explains_checkout_is_not_configured(self):
+        with patch.object(thinkbaby.stripe, "api_key", None), patch.object(
+            thinkbaby, "STRIPE_PRICE_ID", None
+        ):
+            response = self.client.get("/premium/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Custom join message", response.data)
+        self.assertIn(b"Checkout is coming soon", response.data)
+        self.assertNotIn(b"Continue to secure checkout", response.data)
+
+        with patch.object(thinkbaby.stripe, "api_key", "sk_test_placeholder"):
+            with patch.object(
+                thinkbaby, "STRIPE_PRICE_ID", "price_test_placeholder"
+            ):
+                configured = self.client.get("/premium/")
+        self.assertIn(b"Continue to secure checkout", configured.data)
+        self.assertIn(b'action="/premium/checkout"', configured.data)
+
     def test_web_browser_requires_login_and_uses_configured_wisp(self):
         anonymous = thinkbaby.app.test_client()
         response = anonymous.get("/web-browser/")
@@ -1205,6 +1399,7 @@ class CommunityFeaturesTest(unittest.TestCase):
 
         self.assertEqual(page.status_code, 200)
         self.assertIn(b"Browser games", page.data)
+        self.assertIn(b">Games</a>", page.data)
         self.assertIn(b"wss://wisp.example/wisp/", page.data)
         self.assertIn(
             "connect-src 'self' data: wss://wisp.example",
@@ -1231,6 +1426,7 @@ class CommunityFeaturesTest(unittest.TestCase):
         catalog_response = self.client.get("/game-library/catalog.json")
         self.assertEqual(page.status_code, 200)
         self.assertIn(b"Games library", page.data)
+        self.assertNotIn(b"Load more games", page.data)
         self.assertIn(b"sandbox=\"allow-scripts allow-same-origin", page.data)
         self.assertIn(
             b"const gameLibraryBaseUrl = \"https://games.example/Thinkbaby/\";",

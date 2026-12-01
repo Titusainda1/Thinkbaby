@@ -105,6 +105,7 @@ ROLE_RANK = {
     "Owner": 5,
 }
 ROLE_NAMES = tuple(ROLE_RANK)
+STAFF_APPLICATION_ROLES = ("Moderator", "Admin", "Trial Mod")
 ROLE_BADGES = {
     "Member": "",
     "Trial Mod": "🕒",
@@ -497,6 +498,27 @@ def init_db():
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
+        CREATE TABLE IF NOT EXISTS staff_applications (
+            id INTEGER PRIMARY KEY,
+            applicant_id INTEGER NOT NULL REFERENCES users(id),
+            motivation TEXT NOT NULL,
+            requested_role TEXT NOT NULL CHECK
+                (requested_role IN ('Moderator', 'Admin', 'Trial Mod')),
+            scenario_one TEXT NOT NULL,
+            scenario_two TEXT NOT NULL,
+            scenario_three TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK
+                (status IN ('pending', 'approved', 'declined')),
+            assigned_role TEXT CHECK
+                (assigned_role IS NULL OR assigned_role IN
+                    ('Moderator', 'Admin', 'Trial Mod')),
+            trial_days INTEGER,
+            submitted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            reviewed_by INTEGER REFERENCES users(id),
+            reviewed_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS staff_applications_pending_user_idx
+            ON staff_applications(applicant_id) WHERE status = 'pending';
         CREATE TABLE IF NOT EXISTS login_attempts (
             ip_address TEXT PRIMARY KEY,
             attempts INTEGER NOT NULL,
@@ -759,6 +781,21 @@ def init_db():
         database.execute(
             "INSERT INTO app_migrations (name) "
             "VALUES ('configured_owners_coin_balance_10000_v1')"
+        )
+    staff_reset_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'initial_staff_role_reset_v1'"
+    ).fetchone()
+    if staff_reset_migration is None:
+        database.execute(
+            """
+            UPDATE users
+            SET role = 'Member', trial_mod_until = NULL
+            WHERE role IN ('Admin', 'Moderator', 'Trial Mod')
+            """
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) "
+            "VALUES ('initial_staff_role_reset_v1')"
         )
     database.executemany(
         """
@@ -1046,6 +1083,17 @@ def staff_required(minimum_role):
         return wrapped
 
     return decorate
+
+
+def titus_owner_required(view):
+    @wraps(view)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if g.user["role"] != "Owner" or g.user["username"].casefold() != "titus":
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 def validate_url(url):
@@ -1405,6 +1453,11 @@ def index():
         (g.user["id"],),
     ).fetchall()
     mention_usernames = active_mention_usernames(database)
+    pending_application_count = 0
+    if g.user["role"] == "Owner" and g.user["username"].casefold() == "titus":
+        pending_application_count = database.execute(
+            "SELECT COUNT(*) FROM staff_applications WHERE status = 'pending'"
+        ).fetchone()[0]
     return render_template(
         "index.html",
         user=g.user,
@@ -1431,6 +1484,7 @@ def index():
         channel_name=channel_name,
         can_send_messages=not channel["read_only"] or g.user["role"] == "Owner",
         coins=g.user["coins"],
+        pending_application_count=pending_application_count,
     )
 
 
@@ -1561,6 +1615,187 @@ def game_library_catalog():
     )
     response.headers["Cache-Control"] = "private, no-cache"
     return response
+
+
+@app.get("/moderation-rules/")
+def moderation_rules():
+    return render_template("moderation_rules.html")
+
+
+@app.get("/staff-applications/")
+@login_required
+def staff_applications():
+    database = get_db()
+    application = database.execute(
+        """
+        SELECT status, requested_role, assigned_role, trial_days, submitted_at
+        FROM staff_applications
+        WHERE applicant_id = ?
+        ORDER BY id DESC LIMIT 1
+        """,
+        (g.user["id"],),
+    ).fetchone()
+    is_reviewer = (
+        g.user["role"] == "Owner"
+        and g.user["username"].casefold() == "titus"
+    )
+    applications = []
+    if is_reviewer:
+        applications = database.execute(
+            """
+            SELECT staff_applications.*, users.username
+            FROM staff_applications
+            JOIN users ON users.id = staff_applications.applicant_id
+            WHERE staff_applications.status = 'pending'
+            ORDER BY staff_applications.submitted_at, staff_applications.id
+            """
+        ).fetchall()
+    can_apply = (
+        g.user["role"] == "Member"
+        and not g.user["is_bot"]
+        and (application is None or application["status"] == "declined")
+    )
+    return render_template(
+        "staff_applications.html",
+        user=g.user,
+        application=application,
+        applications=applications,
+        is_reviewer=is_reviewer,
+        can_apply=can_apply,
+    )
+
+
+@app.post("/staff-applications/")
+@login_required
+def submit_staff_application():
+    if g.user["role"] != "Member" or g.user["is_bot"]:
+        flash("Only community members can submit a staff application.", "error")
+        return redirect(url_for("staff_applications"))
+
+    motivation = request.form.get("motivation", "").strip()
+    requested_role = request.form.get("requested_role", "")
+    scenario_one = request.form.get("scenario_one", "").strip()
+    scenario_two = request.form.get("scenario_two", "").strip()
+    scenario_three = request.form.get("scenario_three", "").strip()
+    answers = (motivation, scenario_one, scenario_two, scenario_three)
+    if requested_role not in STAFF_APPLICATION_ROLES:
+        flash("Choose a valid staff role to apply for.", "error")
+        return redirect(url_for("staff_applications"))
+    if any(len(answer) < 15 or len(answer) > 1200 for answer in answers):
+        flash("Answer every question using 15–1,200 characters.", "error")
+        return redirect(url_for("staff_applications"))
+
+    database = get_db()
+    database.execute("BEGIN IMMEDIATE")
+    pending = database.execute(
+        """
+        SELECT 1 FROM staff_applications
+        WHERE applicant_id = ? AND status = 'pending'
+        """,
+        (g.user["id"],),
+    ).fetchone()
+    if pending is not None:
+        database.rollback()
+        flash("You already have an application waiting for review.", "error")
+        return redirect(url_for("staff_applications"))
+    database.execute(
+        """
+        INSERT INTO staff_applications
+            (applicant_id, motivation, requested_role,
+             scenario_one, scenario_two, scenario_three)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (
+            g.user["id"],
+            motivation,
+            requested_role,
+            scenario_one,
+            scenario_two,
+            scenario_three,
+        ),
+    )
+    database.commit()
+    flash("Your application was sent to Titus for review.", "success")
+    return redirect(url_for("staff_applications"))
+
+
+@app.post("/staff-applications/<int:application_id>/review")
+@titus_owner_required
+def review_staff_application(application_id):
+    database = get_db()
+    decision = request.form.get("decision")
+    database.execute("BEGIN IMMEDIATE")
+    application = database.execute(
+        """
+        SELECT staff_applications.id, staff_applications.applicant_id,
+               staff_applications.status, users.role AS applicant_role,
+               users.banned_at
+        FROM staff_applications
+        JOIN users ON users.id = staff_applications.applicant_id
+        WHERE staff_applications.id = ?
+        """,
+        (application_id,),
+    ).fetchone()
+    if application is None or application["status"] != "pending":
+        database.rollback()
+        flash("That application is no longer waiting for review.", "error")
+        return redirect(url_for("staff_applications"))
+
+    reviewed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if decision == "decline":
+        database.execute(
+            """
+            UPDATE staff_applications
+            SET status = 'declined', reviewed_by = ?, reviewed_at = ?
+            WHERE id = ?
+            """,
+            (g.user["id"], reviewed_at, application_id),
+        )
+        database.commit()
+        flash("The application was declined.", "success")
+        return redirect(url_for("staff_applications"))
+
+    assigned_role = request.form.get("role", "")
+    if decision != "approve" or assigned_role not in STAFF_APPLICATION_ROLES:
+        database.rollback()
+        flash("Choose whether to approve or decline with a valid role.", "error")
+        return redirect(url_for("staff_applications"))
+    if application["applicant_role"] != "Member" or application["banned_at"] is not None:
+        database.rollback()
+        flash("Only an active member can be promoted from an application.", "error")
+        return redirect(url_for("staff_applications"))
+
+    trial_days = None
+    trial_mod_until = None
+    if assigned_role == "Trial Mod":
+        try:
+            trial_days = int(request.form.get("trial_days", ""))
+        except ValueError:
+            trial_days = 0
+        if not 1 <= trial_days <= 7:
+            database.rollback()
+            flash("Temporary moderator terms must be between 1 and 7 days.", "error")
+            return redirect(url_for("staff_applications"))
+        trial_mod_until = (
+            datetime.now(timezone.utc) + timedelta(days=trial_days)
+        ).isoformat(timespec="seconds")
+
+    database.execute(
+        "UPDATE users SET role = ?, trial_mod_until = ? WHERE id = ?",
+        (assigned_role, trial_mod_until, application["applicant_id"]),
+    )
+    database.execute(
+        """
+        UPDATE staff_applications
+        SET status = 'approved', assigned_role = ?, trial_days = ?,
+            reviewed_by = ?, reviewed_at = ?
+        WHERE id = ?
+        """,
+        (assigned_role, trial_days, g.user["id"], reviewed_at, application_id),
+    )
+    database.commit()
+    flash(f"Application approved; {assigned_role} role assigned.", "success")
+    return redirect(url_for("staff_applications"))
 
 
 @app.get("/web-browser/")
@@ -3847,8 +4082,17 @@ def generate_secret():
     """Print a strong secret key for THINKBABY_SECRET_KEY."""
     click.echo(secrets.token_hex(32))
 
-@app.route("/premium/checkout", methods=["POST"])
+@app.get("/premium/")
+@login_required
+def premium():
+    return render_template(
+        "premium.html",
+        user=g.user,
+        stripe_checkout_available=bool(stripe.api_key and STRIPE_PRICE_ID),
+    )
 
+
+@app.route("/premium/checkout", methods=["POST"])
 def premium_checkout():
     user_id = session.get("user_id")
     if not user_id:

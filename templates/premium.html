@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Premium · thinkbaby</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f2f2ef; background:#100e18; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:radial-gradient(circle at 15% 0%,#593568,transparent 34rem),#100e18; }
+    a { color:#eee; text-decoration:none; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px 24px; border-bottom:1px solid #ffffff20; background:#171321; }
+    .brand { font-size:17px; font-weight:800; }
+    nav { display:flex; flex-wrap:wrap; gap:8px; }
+    nav a { border:1px solid #514565; border-radius:999px; padding:8px 12px; color:#e7def1; background:#ffffff08; font-size:12px; }
+    nav a:hover, nav a[aria-current="page"] { border-color:#a78bc5; background:#704a9238; }
+    main { width:min(860px,calc(100% - 28px)); margin:36px auto; }
+    .hero, .feature { border:1px solid #514565; border-radius:18px; padding:22px; background:linear-gradient(145deg,#30223f,#171321); }
+    h1 { margin:0 0 8px; font-size:clamp(30px,5vw,44px); }
+    h2 { margin:0 0 7px; font-size:18px; }
+    .muted { color:#b7aec8; line-height:1.6; }
+    .features { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:14px 0; }
+    .feature { padding:17px; }
+    .notice { margin:14px 0; border:1px solid #806c98; border-radius:12px; padding:14px; color:#e7dcf3; background:#ffffff0b; }
+    form { margin-top:16px; }
+    button { min-height:44px; border:0; border-radius:11px; padding:10px 16px; color:#171321; background:linear-gradient(135deg,#f0abfc,#a7f3d0); font:inherit; font-weight:800; cursor:pointer; }
+    button:disabled { color:#d5c9e2; background:#514565; cursor:not-allowed; }
+    footer { padding:18px; color:#b7aec8; text-align:center; font-size:12px; }
+    @media(max-width:640px) { header { align-items:flex-start; flex-direction:column; padding:13px 15px; } nav { gap:6px; } nav a { padding:7px 9px; } .features { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ url_for('index') }}">Thinkbaby</a>
+    <nav aria-label="Main navigation">
+      <a href="{{ url_for('browser_games') }}">Games</a>
+      <a href="{{ url_for('web_browser') }}">Browser</a>
+      <a href="{{ url_for('moderation_rules') }}">Rules</a>
+      <a href="{{ url_for('staff_applications') }}">Staff applications</a>
+      <a href="{{ url_for('premium') }}" aria-current="page">Premium</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <h1>Thinkbaby Premium</h1>
+      <p class="muted">Premium features are being prepared. Subscription checkout is not available until Stripe is configured.</p>
+    </section>
+    <section class="features" aria-label="Premium features">
+      <article class="feature">
+        <h2>Custom join message</h2>
+        <p class="muted">Set a short message that can be shared when you join chat.</p>
+      </article>
+      <article class="feature">
+        <h2>Premium cosmetics</h2>
+        <p class="muted">Access premium profile cosmetics when those items are available.</p>
+      </article>
+    </section>
+    {% if user["is_premium"] %}
+    <p class="notice">Your account already has Premium.</p>
+    {% elif stripe_checkout_available %}
+    <form method="post" action="{{ url_for('premium_checkout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">Continue to secure checkout</button>
+    </form>
+    {% else %}
+    <p class="notice" role="status">Checkout is coming soon. You will be able to subscribe after Stripe setup is complete.</p>
+    <button type="button" disabled>Subscriptions coming soon</button>
+    {% endif %}
+  </main>
+  <footer>Premium purchases will be handled through Stripe after checkout is configured.</footer>
+</body>
+</html>

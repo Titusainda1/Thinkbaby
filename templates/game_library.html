@@ -26,12 +26,14 @@
     .player-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
     .player-head h2 { margin:0; font-size:18px; }
     .game-frame { display:block; width:100%; height:min(72vh,780px); min-height:420px; border:1px solid #514565; border-radius:10px; background:#fff; }
-    .game-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
-    .game-card { display:flex; min-height:88px; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:10px; border:1px solid #594d6e; border-radius:14px; padding:12px; background:linear-gradient(145deg,#282037,#171321); }
+    .game-grid { display:grid; gap:8px; }
+    .game-card { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; min-height:58px; border:1px solid #594d6e; border-radius:12px; padding:8px 12px; background:linear-gradient(145deg,#282037,#171321); }
     .game-title { overflow-wrap:anywhere; font-weight:700; }
     .game-category { color:#b7aec8; font-size:12px; text-transform:capitalize; }
-    .game-card button { min-height:34px; padding:5px 10px; }
-    .load-more { display:block; margin:14px auto; }
+    .game-card button { min-width:82px; min-height:36px; padding:5px 10px; }
+    .header-links, .site-tab { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .header-links a, .site-tab { border:1px solid #514565; border-radius:999px; padding:8px 12px; color:#e7def1; background:#ffffff08; }
+    .header-links a:hover, .site-tab:hover, .header-links a[aria-current="page"] { color:#fff; border-color:#a78bc5; background:#704a9238; }
     .legal-notice { padding:18px; color:#b7aec8; text-align:center; font-size:12px; }
     .legal-notice a { text-decoration:underline; }
     @media(max-width:640px) {
@@ -45,9 +47,12 @@
 <body>
   <header>
     <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <nav aria-label="Game pages">
-      <a href="{{ url_for('games') }}">♟️ Chess &amp; Checkers</a>
-      &nbsp; <a href="{{ url_for('casino') }}">🎰 Casino</a>
+    <nav class="header-links" aria-label="Thinkbaby pages">
+      <a href="{{ url_for('browser_games') }}" aria-current="page">Games</a>
+      <a href="{{ url_for('web_browser') }}">Browser</a>
+      <a href="{{ url_for('moderation_rules') }}">Rules</a>
+      <a href="{{ url_for('staff_applications') }}">Staff applications</a>
+      <a href="{{ url_for('premium') }}">Premium</a>
     </nav>
   </header>
   <main>
@@ -78,7 +83,6 @@
       ></iframe>
     </section>
     <section class="game-grid" id="game-list" aria-label="Available games"></section>
-    <button class="load-more" id="load-more" type="button" hidden>Load more games</button>
   </main>
   <footer class="legal-notice">
     Thinkbaby is free software under AGPL-3.0-only. Game files have separate rights and license terms.
@@ -91,13 +95,10 @@
     const categorySelect = document.getElementById("game-category");
     const libraryStatus = document.getElementById("library-status");
     const gameList = document.getElementById("game-list");
-    const loadMoreButton = document.getElementById("load-more");
     const gamePlayer = document.getElementById("game-player");
     const gameFrame = document.getElementById("game-frame");
     const selectedGameTitle = document.getElementById("selected-game-title");
-    const pageSize = 100;
     let games = [];
-    let visibleCount = pageSize;
 
     function filteredGames() {
       const query = searchInput.value.trim().toLocaleLowerCase();
@@ -111,9 +112,8 @@
 
     function renderGames() {
       const matches = filteredGames();
-      const visible = matches.slice(0, visibleCount);
       gameList.replaceChildren();
-      for (const game of visible) {
+      for (const game of matches) {
         const card = document.createElement("article");
         card.className = "game-card";
         const title = document.createElement("span");
@@ -136,25 +136,18 @@
         gameList.append(card);
       }
       libraryStatus.textContent = matches.length
-        ? `Showing ${visible.length} of ${matches.length} matching games (${games.length} total).`
+        ? `Showing all ${matches.length} matching games (${games.length} total).`
         : "No games match your search.";
-      loadMoreButton.hidden = visible.length >= matches.length;
     }
 
     document.getElementById("close-game").addEventListener("click", () => {
       gameFrame.src = "about:blank";
       gamePlayer.hidden = true;
     });
-    loadMoreButton.addEventListener("click", () => {
-      visibleCount += pageSize;
-      renderGames();
-    });
     searchInput.addEventListener("input", () => {
-      visibleCount = pageSize;
       renderGames();
     });
     categorySelect.addEventListener("change", () => {
-      visibleCount = pageSize;
       renderGames();
     });
 

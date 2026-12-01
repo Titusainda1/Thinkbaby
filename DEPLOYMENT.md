@@ -20,6 +20,8 @@ domains to get around network filtering.
    | `THINKBABY_SECRET_KEY` | A private random secret, generated with `python -c "import secrets; print(secrets.token_hex(32))"` |
    | `SCRAMJET_WISP_URL` | Optional override for the default `wss://wisp.terbiumon.top/wisp/` endpoint |
    | `GAME_LIBRARY_BASE_URL` | Optional override for `https://titusainda1.github.io/Thinkbaby/` |
+   | `STRIPE_SECRET_KEY` | Optional; set only after Stripe checkout is ready. Keep it private. |
+   | `STRIPE_PRICE_ID` | Optional Stripe subscription price ID; set when checkout is ready. |
 
    Keep the secret out of source control and do not share it in chat. The
    volume is required because the service's filesystem is otherwise ephemeral;
@@ -35,6 +37,10 @@ domains to get around network filtering.
    Public registration is enabled: anyone who can reach the approved site URL
    can create a Member account. Email is optional, stored privately, and not
    used for verification or email delivery.
+   The first deployment with the staff-application update runs a one-time
+   migration that demotes existing non-owner Admin, Moderator, and Trial Mod
+   accounts to Member without deleting accounts or content. Future promotions
+   are made when Titus reviews applications.
    To change an existing owner's password, run
    `flask --app app reset-owner-password --username Titus` in the Railway
    service shell (replace `Titus` with the configured owner username). Enter
@@ -64,6 +70,13 @@ is `https://titusainda1.github.io/Thinkbaby/`; set `GAME_LIBRARY_BASE_URL` in
 Railway only if the Pages URL changes. The workflow publishes game files at
 that origin's root and the app sandbox keeps their origin separate from
 Thinkbaby's signed-in pages.
+
+If game links return 404, check the repository's **Actions** tab for a
+successful **Deploy game library** run, then confirm **Settings → Pages** is
+using **GitHub Actions** and that the repository's plan and visibility support
+Pages. Until Pages has published successfully, the configured site URL will
+return 404. Published Pages content is publicly accessible; do not put private
+application data in the game library.
 
 ## Rebuilding the web-browser assets
 

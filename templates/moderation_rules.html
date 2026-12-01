@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moderation rules · thinkbaby</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f2f2ef; background:#100e18; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; background:radial-gradient(circle at 15% 0%,#593568,transparent 34rem),#100e18; }
+    a { color:#eee; text-decoration:none; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px 24px; border-bottom:1px solid #ffffff20; background:#171321; }
+    .brand { font-size:17px; font-weight:800; }
+    nav { display:flex; flex-wrap:wrap; gap:8px; }
+    nav a { border:1px solid #514565; border-radius:999px; padding:8px 12px; color:#e7def1; background:#ffffff08; font-size:12px; }
+    nav a:hover, nav a[aria-current="page"] { border-color:#a78bc5; background:#704a9238; }
+    main { width:min(900px,calc(100% - 28px)); margin:32px auto; }
+    h1 { margin:0 0 8px; font-size:clamp(28px,5vw,40px); }
+    .intro, .muted { color:#b7aec8; line-height:1.6; }
+    .rules { display:grid; gap:12px; margin:22px 0; padding:0; list-style:none; }
+    .rules li, .staff-note { border:1px solid #514565; border-radius:16px; padding:16px 18px; background:linear-gradient(145deg,#282037,#171321); }
+    .rules strong { display:block; margin-bottom:5px; }
+    .staff-note { border-color:#705b88; }
+    footer { padding:18px; color:#b7aec8; text-align:center; font-size:12px; }
+    @media(max-width:640px) { header { align-items:flex-start; flex-direction:column; padding:13px 15px; } nav { gap:6px; } nav a { padding:7px 9px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ url_for('index') }}">Thinkbaby</a>
+    <nav aria-label="Main navigation">
+      <a href="{{ url_for('browser_games') }}">Games</a>
+      <a href="{{ url_for('web_browser') }}">Browser</a>
+      <a href="{{ url_for('moderation_rules') }}" aria-current="page">Rules</a>
+      <a href="{{ url_for('staff_applications') }}">Staff applications</a>
+      <a href="{{ url_for('premium') }}">Premium</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Community and moderation rules</h1>
+    <p class="intro">Help keep Thinkbaby welcoming and safe. These rules apply in chat, direct messages, profiles, and other community features.</p>
+    <ol class="rules">
+      <li><strong>Be respectful.</strong> Disagree with ideas without targeting, insulting, threatening, or repeatedly contacting people who ask you to stop.</li>
+      <li><strong>No hate or harassment.</strong> Slurs, discriminatory attacks, bullying, sexual harassment, and threats are not allowed.</li>
+      <li><strong>Protect privacy.</strong> Do not post private information about yourself or anyone else, including addresses, phone numbers, passwords, or private images.</li>
+      <li><strong>Keep the community usable.</strong> Avoid spam, flooding, impersonation, scams, and content posted to disrupt channels or evade a moderation action.</li>
+      <li><strong>Use reports and follow staff directions.</strong> Report concerns calmly with context. Do not organize pile-ons, retaliate, or interfere with an active review.</li>
+    </ol>
+    <section class="staff-note">
+      <strong>How moderation works</strong>
+      <p class="muted">Staff may remove content or issue a warning, timeout, temporary restriction, or ban depending on the behavior and its severity. Serious safety issues may require immediate action. Staff should be consistent, explain decisions when practical, and never use their role for personal disputes. You can ask the Owner to review a moderation decision.</p>
+    </section>
+    <p class="muted">For a staff role, read the questions and submit an application through the <a href="{{ url_for('staff_applications') }}">staff application page</a>.</p>
+  </main>
+  <footer>Thinkbaby community guidelines</footer>
+</body>
+</html>
