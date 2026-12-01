@@ -18,7 +18,7 @@ domains to get around network filtering.
    | `THINKBABY_UPLOAD_FOLDER` | `/data/uploads` |
    | `THINKBABY_HTTPS` | `1` |
    | `THINKBABY_SECRET_KEY` | A private random secret, generated with `python -c "import secrets; print(secrets.token_hex(32))"` |
-   | `SCRAMJET_WISP_URL` | `wss://wisp.terbiumon.top/wisp/` (only if this endpoint remains approved by the school and Wisp operator) |
+   | `SCRAMJET_WISP_URL` | Optional override for the default `wss://wisp.terbiumon.top/wisp/` endpoint |
 
    Keep the secret out of source control and do not share it in chat. The
    volume is required because the service's filesystem is otherwise ephemeral;
@@ -39,10 +39,11 @@ domains to get around network filtering.
    service shell (replace `Titus` with the configured owner username). Enter
    the new password at the hidden prompt; do not put it in a command or source
    file.
-5. The `/browser-games/` page is available to signed-in users when
-   `SCRAMJET_WISP_URL` is configured. The Wisp URL is public client-side
-   configuration, not a secret. Use only a Wisp endpoint and game destinations
-   authorized by the school and the endpoint operator.
+5. The `/browser-games/` page is available to signed-in users and uses
+   `wss://wisp.terbiumon.top/wisp/` by default. Set `SCRAMJET_WISP_URL` only to
+   override it. The Wisp URL is public client-side configuration, not a secret.
+   Use only a Wisp endpoint and game destinations authorized by the school and
+   the endpoint operator.
 6. Enable the Railway-provided domain only after confirming the service and
    domain are allowed by the network administrator. If access is blocked,
    request an allowlist exception from that administrator.

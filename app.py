@@ -50,7 +50,9 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("THINKBABY_HTTPS") == "1",
-    SCRAMJET_WISP_URL=os.environ.get("SCRAMJET_WISP_URL", "").strip(),
+    SCRAMJET_WISP_URL=os.environ.get(
+        "SCRAMJET_WISP_URL", "wss://wisp.terbiumon.top/wisp/"
+    ).strip(),
     UPLOAD_FOLDER=os.environ.get(
         "THINKBABY_UPLOAD_FOLDER",
         os.path.join(os.path.dirname(os.path.abspath(database_path)), "uploads"),
