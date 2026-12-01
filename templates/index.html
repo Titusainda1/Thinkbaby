@@ -126,7 +126,9 @@
     .soundboard summary { cursor:pointer; font-weight:750; }
     .soundboard-buttons { display:flex; flex-wrap:wrap; gap:6px; padding-top:8px; }
     .soundboard-note { display:block; padding-top:7px; color:#a99db8; font-size:10px; }
-    .sound-status { display:block; margin-bottom:8px; color:#a7f3d0; font-size:10px; }
+    .sound-status { display:block; margin-bottom:8px; border:0; padding:0; color:#a7f3d0; background:transparent; font:inherit; font-size:10px; }
+    .sound-status:not([hidden]) { cursor:pointer; }
+    .sound-status[hidden] { display:none; }
     .audio-gate { position:fixed; z-index:100; inset:0; display:grid; place-items:center; padding:20px; background:#0c0912f5; backdrop-filter:blur(10px); }
     .audio-gate[hidden] { display:none; }
     .audio-gate-card { width:min(440px,100%); border:1px solid #806c98; border-radius:20px; padding:24px; background:#1b1725; box-shadow:0 24px 80px #000b; }
@@ -263,7 +265,7 @@
 </form>
 
   <div class="announcement">A little space to think, share, and grow.</div>
-  <div class="audio-gate" id="audio-gate" role="dialog" aria-modal="true" aria-labelledby="audio-gate-title">
+  <div class="audio-gate" id="audio-gate" role="dialog" aria-modal="true" aria-labelledby="audio-gate-title" hidden>
     <div class="audio-gate-card">
       <h1 id="audio-gate-title">Sound is required</h1>
       <p>Enable audio to enter Thinkbaby. Soundboard clips and mention pings will play automatically in the active channel. There is no in-app mute control.</p>
@@ -399,7 +401,7 @@
         </div>
       </div>
       <div class="chat-compose">
-        <span class="sound-status" id="sound-status" hidden>🔊 Required sounds are enabled for this visit.</span>
+        <button class="sound-status" id="sound-status" type="button" hidden>🔊 Enable sounds</button>
         {% if role_rank >= 4 %}
         <details class="soundboard" id="soundboard">
           <summary>🔊 Admin meme soundboard</summary>
@@ -468,6 +470,13 @@
     const audioGateError = document.getElementById("audio-gate-error");
     const enableAudioButton = document.getElementById("enable-audio");
     const soundStatus = document.getElementById("sound-status");
+    const audioConsentKey = "thinkbaby-audio-enabled";
+    let audioConsentStored = false;
+    try {
+      audioConsentStored = localStorage.getItem(audioConsentKey) === "true";
+    } catch (error) {
+      audioConsentStored = false;
+    }
     const gatedPageContent = Array.from(document.body.children).filter((element) => (
       element !== audioGate && element.tagName !== "SCRIPT"
     ));
@@ -481,6 +490,7 @@
     let soundEventsCursor = null;
     let audioContext = null;
     let audioReady = false;
+    let audioActivationInProgress = false;
     let experienceStarted = false;
     let soundPollInProgress = false;
     const soundBuffers = {};
@@ -553,6 +563,7 @@
 
     async function preloadSoundboardAudio() {
       await Promise.all(Object.entries(soundboardAudioFiles).map(async ([soundKey, url]) => {
+        if (soundBuffers[soundKey]) return;
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Could not load ${soundboardSounds[soundKey]}.`);
         soundBuffers[soundKey] = await audioContext.decodeAudioData(await response.arrayBuffer());
@@ -574,6 +585,13 @@
       gatedPageContent.forEach((element) => { element.inert = visible; });
     }
 
+    if (audioConsentStored) {
+      setAudioGateVisible(false);
+      startExperience();
+    } else {
+      setAudioGateVisible(true);
+    }
+
     function startExperience() {
       if (experienceStarted) return;
       experienceStarted = true;
@@ -584,9 +602,9 @@
       });
     }
 
-    enableAudioButton.addEventListener("click", async () => {
-      enableAudioButton.disabled = true;
-      audioGateError.textContent = "Loading the required sound library…";
+    async function activateAudio(rememberConsent) {
+      if (audioActivationInProgress) return;
+      audioActivationInProgress = true;
       try {
         const context = ensureAudioContext();
         if (!context) throw new Error("This browser does not support audio playback.");
@@ -596,9 +614,32 @@
         await preloadSoundboardAudio();
         audioReady = true;
         setAudioGateVisible(false);
-        soundStatus.hidden = false;
-        audioGateError.textContent = "";
+        soundStatus.textContent = "🔊 Enable sounds";
+        let consentSaveFailed = false;
+        if (rememberConsent) {
+          try {
+            localStorage.setItem(audioConsentKey, "true");
+            audioConsentStored = true;
+          } catch (error) {
+            consentSaveFailed = true;
+          }
+        }
+        soundStatus.hidden = !consentSaveFailed;
+        soundStatus.textContent = consentSaveFailed
+          ? "Sounds are on, but this browser could not save the preference."
+          : "🔊 Enable sounds";
         startExperience();
+      } finally {
+        audioActivationInProgress = false;
+      }
+    }
+
+    enableAudioButton.addEventListener("click", async () => {
+      enableAudioButton.disabled = true;
+      audioGateError.textContent = "Loading the required sound library…";
+      try {
+        audioGateError.textContent = "";
+        await activateAudio(true);
         if (canSendMessages) messageInput.focus();
       } catch (error) {
         audioGateError.textContent = error.message || "Required audio could not be enabled.";
@@ -606,15 +647,48 @@
         enableAudioButton.focus();
       }
     });
+    soundStatus.addEventListener("click", async () => {
+      soundStatus.disabled = true;
+      try {
+        await activateAudio(false);
+      } catch (error) {
+        audioReady = false;
+        soundStatus.textContent = "Tap to re-enable sounds";
+        chatError.textContent = error.message || "Audio could not be restored.";
+      } finally {
+        soundStatus.disabled = false;
+      }
+    });
+    function resumeAudioAfterInteraction() {
+      if (!audioConsentStored || audioReady || audioActivationInProgress) return;
+      activateAudio(false).catch((error) => {
+        audioReady = false;
+        soundStatus.hidden = true;
+        chatError.textContent = error.message || "Audio could not be restored.";
+      });
+    }
+    document.addEventListener("pointerdown", resumeAudioAfterInteraction, true);
+    document.addEventListener("keydown", resumeAudioAfterInteraction, true);
     initializeSoundboardCursor().then(() => {
       enableAudioButton.disabled = false;
       enableAudioButton.textContent = "Enable audio and continue";
-      enableAudioButton.focus();
+      if (audioConsentStored) {
+        activateAudio(false).catch(() => {
+          audioReady = false;
+          soundStatus.hidden = true;
+        });
+      } else {
+        enableAudioButton.focus();
+      }
     }).catch((error) => {
-      audioGateError.textContent = error.message || "Soundboard could not be initialized.";
-      enableAudioButton.disabled = false;
-      enableAudioButton.textContent = "Retry connection and enable audio";
-      enableAudioButton.focus();
+      if (audioConsentStored) {
+        soundStatus.hidden = true;
+      } else {
+        audioGateError.textContent = error.message || "Soundboard could not be initialized.";
+        enableAudioButton.disabled = false;
+        enableAudioButton.textContent = "Retry connection and enable audio";
+        enableAudioButton.focus();
+      }
     });
 
     function appendTextWithMentions(target, text) {
@@ -814,7 +888,7 @@
     }
 
     async function loadMessages() {
-      if (!audioReady || loadingMessages) return;
+      if (!experienceStarted || loadingMessages) return;
       loadingMessages = true;
       try {
         if (customEmojis === null) customEmojis = await loadEmojis();
@@ -1505,23 +1579,21 @@
     {% endif %}
 
     async function restoreRequiredAudio() {
-      if (!audioReady || !audioContext || audioContext.state === "running") return;
+      if (
+        !audioConsentStored ||
+        !audioContext ||
+        (audioReady && audioContext.state === "running")
+      ) return;
       try {
-        await audioContext.resume();
-        if (audioContext.state !== "running") throw new Error("Audio must be enabled again to continue.");
+        await activateAudio(false);
       } catch (error) {
         audioReady = false;
-        setAudioGateVisible(true);
         soundStatus.hidden = true;
-        audioGateError.textContent = error.message || "Audio must be enabled again to continue.";
-        enableAudioButton.disabled = false;
-        enableAudioButton.textContent = "Resume required audio";
-        enableAudioButton.focus();
       }
     }
 
     window.setInterval(() => {
-      if (!document.hidden && audioReady) loadMessages();
+      if (!document.hidden && experienceStarted) loadMessages();
     }, 5000);
     window.setInterval(() => {
       if (!document.hidden && audioReady) {
@@ -1531,16 +1603,17 @@
       }
     }, 3000);
     window.setInterval(() => {
-      if (!document.hidden && audioReady) refreshPresence();
+      if (!document.hidden && experienceStarted) refreshPresence();
     }, 10000);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && audioReady) {
+      if (!document.hidden && experienceStarted) {
         restoreRequiredAudio().then(() => {
-          if (!audioReady) return;
           loadMessages();
-          pollSoundboard().catch((error) => {
-            chatError.textContent = error.message || "Soundboard could not be refreshed.";
-          });
+          if (audioReady) {
+            pollSoundboard().catch((error) => {
+              chatError.textContent = error.message || "Soundboard could not be refreshed.";
+            });
+          }
           refreshPresence();
         });
       }
