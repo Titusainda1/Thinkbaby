@@ -1237,6 +1237,10 @@ class CommunityFeaturesTest(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row["theme_color"], "#20c997")
 
+    def test_anonymous_login_page_loads_without_a_user(self):
+        response = self.create_anonymous_client().get("/login")
+        self.assertEqual(response.status_code, 200)
+
     def test_public_registration_accepts_no_email(self):
         client = self.create_anonymous_client()
         response = client.post(

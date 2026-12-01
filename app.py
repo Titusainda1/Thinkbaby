@@ -791,7 +791,8 @@ def load_user_and_check_csrf():
     except sqlite3.OperationalError:
         pass
     database.commit()
-    g.user = database.execute(
+    if g.user is not None:
+        g.user = database.execute(
             "SELECT * FROM users WHERE id=?", (g.user["id"],)
         ).fetchone()
 
