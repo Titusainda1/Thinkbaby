@@ -71,6 +71,42 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual([message["content"] for message in ideas], ["An idea"])
         self.assertEqual(general, [])
 
+    def test_trivia_bot_starts_a_round_and_announces_the_first_correct_answer(self):
+        response = self.client.post(
+            "/api/trivia",
+            json={"command": "!trivia", "channel": "general"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201)
+        messages = self.client.get("/api/messages?channel=general").get_json()["messages"]
+        self.assertEqual(messages[-1]["username"], "TriviaBot")
+        self.assertTrue(messages[-1]["is_bot"])
+        self.assertIn("!answer A-D", messages[-1]["content"])
+
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            round_row = database.execute(
+                "SELECT answer_index FROM trivia_rounds WHERE status = 'active'"
+            ).fetchone()
+            answer = "ABCD"[round_row["answer_index"]]
+
+        member = self.create_member_client()
+        wrong_answer = chr((ord(answer) - ord("A") + 1) % 4 + ord("A"))
+        wrong = member.post(
+            "/api/trivia",
+            json={"command": f"!answer {wrong_answer}", "channel": "general"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertFalse(wrong.get_json()["correct"])
+        correct = member.post(
+            "/api/trivia",
+            json={"command": f"!answer {answer}", "channel": "general"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertTrue(correct.get_json()["correct"])
+        messages = member.get("/api/messages?channel=general").get_json()["messages"]
+        self.assertIn("MemberOne got it", messages[-1]["content"])
+
     def test_tips_transfer_coins_and_reject_self_or_unaffordable_tips(self):
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
@@ -640,6 +676,16 @@ class CommunityFeaturesTest(unittest.TestCase):
                 "SELECT reason FROM warnings WHERE user_id = ?", (self.member_id,)
             ).fetchone()
         self.assertEqual(warning["reason"], "Test warning")
+
+    def test_ban_with_reason_is_announced_in_general_chat(self):
+        response = self.client.post(
+            "/api/commands",
+            json={"command": "/ban MemberOne Repeated spam"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        messages = self.client.get("/api/messages?channel=general").get_json()["messages"]
+        self.assertIn("banned MemberOne: Repeated spam", messages[-1]["content"])
 
     def test_owner_slash_role_command_can_assign_owner_and_timed_trial_roles(self):
         promoted = self.client.post(
@@ -1236,6 +1282,63 @@ class CommunityFeaturesTest(unittest.TestCase):
                 "SELECT theme_color FROM users WHERE id = ?", (self.owner_id,)
             ).fetchone()
         self.assertEqual(row["theme_color"], "#20c997")
+
+    def test_premium_join_message_is_saved_and_announced_once_when_online(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET is_premium = 1, last_seen_at = NULL WHERE id = ?",
+                (self.owner_id,),
+            )
+            database.commit()
+
+        settings = self.client.get("/settings")
+        self.assertIn(b"Premium join message", settings.data)
+        saved = self.client.post(
+            "/settings",
+            data={
+                "theme_color": "#c084fc",
+                "join_message": "Hello, I just joined!",
+                "csrf_token": "test-csrf-token",
+            },
+        )
+        self.assertEqual(saved.status_code, 302)
+
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET last_seen_at = NULL WHERE id = ?",
+                (self.owner_id,),
+            )
+            database.commit()
+
+        self.client.get("/api/presence")
+        self.client.get("/api/presence")
+        with thinkbaby.app.app_context():
+            join_count = thinkbaby.get_db().execute(
+                "SELECT COUNT(*) FROM messages "
+                "WHERE user_id = ? AND content = ?",
+                (self.owner_id, "👋 Hello, I just joined!"),
+            ).fetchone()[0]
+        self.assertEqual(join_count, 1)
+
+    def test_nonpremium_join_message_is_not_announced(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET join_message = ?, last_seen_at = NULL WHERE id = ?",
+                ("A premium-only hello", self.member_id),
+            )
+            database.commit()
+
+        self.create_member_client().get("/api/presence")
+        with thinkbaby.app.app_context():
+            join_count = thinkbaby.get_db().execute(
+                "SELECT COUNT(*) FROM messages "
+                "WHERE user_id = ? AND content = ?",
+                (self.member_id, "👋 A premium-only hello"),
+            ).fetchone()[0]
+        self.assertEqual(join_count, 0)
 
     def test_anonymous_login_page_loads_without_a_user(self):
         response = self.create_anonymous_client().get("/login")

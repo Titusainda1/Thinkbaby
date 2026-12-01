@@ -95,6 +95,7 @@
     .message-name { display: inline-flex; border: 1px solid #725d8b; border-radius: 999px; padding: 4px 10px; color: #fff; background: #49365f; font-size: 12px; font-weight: 800; }
     .message-time { color: #75829c; font-size: 10px; }
     .message-role { border: 1px solid #514565; border-radius: 999px; padding: 3px 8px; color: #e3e3e3; background: #ffffff12; font-size: 9px; }
+    .message-role.bot { border-color: #7d68ad; color: #e8d8ff; background: #6f4a982e; }
     .message-user { color: inherit; text-decoration: none; }
     .message-user:hover { text-decoration: underline; }
     .message-text { width: fit-content; max-width: 100%; border: 1px solid #3c344b; border-radius: 5px 18px 18px 18px; padding: 10px 13px; color: #ece5f5; background: linear-gradient(145deg, #292238, #211d2b); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -432,7 +433,7 @@
           <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="{{ 'Only the owner can post in this channel.' if not can_send_messages else 'Message #thinkbaby…' }}" aria-label="Write a message" {% if not can_send_messages %}disabled{% else %}required{% endif %}>
           <button class="send-button" type="submit" aria-label="Send message" {% if not can_send_messages %}disabled{% endif %}>↑</button>
         </form>
-        <div class="chat-hint"><span>{{ "Read-only channel · only the owner can post" if not can_send_messages else "Enter to send · @ to tag a member · /help for staff · 1000 chars" }}</span><span>Polling live</span></div>
+        <div class="chat-hint"><span>{{ "Read-only channel · only the owner can post" if not can_send_messages else "Enter to send · @ to tag · !trivia / !answer A · /help for staff" }}</span><span>Polling live</span></div>
         <div class="error-line" id="chat-error" role="alert"></div>
       </div>
     </section>
@@ -670,8 +671,10 @@
       profileLink.textContent = message.username;
       name.append(profileLink);
       const role = document.createElement("span");
-      role.className = "message-role";
-      role.textContent = `${message.role_badge ? message.role_badge + " " : ""}${message.role}`;
+      role.className = `message-role${message.is_bot ? " bot" : ""}`;
+      role.textContent = message.is_bot
+        ? "BOT"
+        : `${message.role_badge ? message.role_badge + " " : ""}${message.role}`;
       const metaNodes = [name, role];
       if (message.custom_tag) {
         const tag = document.createElement("span");
@@ -906,6 +909,23 @@
       const content = messageInput.value.trim();
       if (!content) return;
       chatError.textContent = "";
+      if (/^!(trivia|answer)\b/i.test(content)) {
+        try {
+          const response = await api("/api/trivia", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ command: content, channel: channelSlug })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Trivia command could not be run.");
+          messageInput.value = "";
+          chatError.textContent = data.result || "";
+          await loadMessages();
+        } catch (error) {
+          chatError.textContent = error.message || "Trivia command could not be run.";
+        }
+        return;
+      }
       if (content.startsWith("/")) {
         try {
           const response = await api("/api/commands", {
@@ -967,7 +987,7 @@
         ? "/role <username> <Owner|Admin|Moderator|Trial Mod|Member> [1-7 trial days]"
         : "/role <username> <Trial Mod|Moderator|Member> [1-7 trial days]"},
       {name:"/invite", min:4, description:"Create a member invitation.", usage:"/invite"},
-      {name:"/ban", min:4, description:"Ban a member.", usage:"/ban <username>"},
+      {name:"/ban", min:4, description:"Ban a member and optionally give a reason.", usage:"/ban <username> [reason]"},
       {name:"/unban", min:4, description:"Restore a banned member.", usage:"/unban <username>"},
       {name:"/announce", min:5, description:"Post a community announcement.", usage:"/announce <message>"}
     ].filter((item) => actorRank >= item.min);

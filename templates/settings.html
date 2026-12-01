@@ -17,7 +17,9 @@
     .card { border:1px solid #58476d; border-radius:26px; padding:24px; background:#211b2c; box-shadow:0 24px 65px #0006; }
     h1 { margin:0 0 7px; } p { color:#b9aec8; font-size:13px; line-height:1.55; }
     label { display:block; margin:20px 0 8px; font-size:12px; font-weight:750; }
-    input[type=color] { width:100%; height:48px; border:1px solid #514565; border-radius:16px; padding:5px; background:#171321; }
+    input[type=color], textarea { width:100%; border:1px solid #514565; border-radius:16px; padding:10px; background:#171321; color:#f2edf8; }
+    input[type=color] { height:48px; padding:5px; }
+    textarea { min-height:90px; resize:vertical; font:inherit; }
     button { margin-top:16px; border:0; border-radius:999px; padding:11px 16px; color:#21152c; background:linear-gradient(120deg,#f0abfc,#a78bfa); font-weight:800; cursor:pointer; }
     .notice { margin-top:14px; border-radius:14px; padding:10px 12px; font-size:12px; }
     .success { color:#c7f9e5; background:#164333; } .error { color:#ffd0d0; background:#522b39; }
@@ -40,6 +42,13 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="theme-color">Your accent color</label>
         <input id="theme-color" type="color" name="theme_color" value="{{ user['theme_color'] }}">
+        {% if is_premium %}
+        <label for="join-message">Premium join message</label>
+        <p>Shown in #general when you come online after being away. Leave blank to turn it off.</p>
+        <textarea id="join-message" name="join_message" maxlength="160" placeholder="Say hello when I join…">{{ user['join_message'] }}</textarea>
+        {% else %}
+        <p>Custom join messages are a Premium feature.</p>
+        {% endif %}
         <button type="submit">Save settings</button>
       </form>
     </section>

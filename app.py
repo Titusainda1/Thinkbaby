@@ -144,6 +144,49 @@ DEFAULT_CHANNELS = (
     ("introductions", "Introductions", "Say hello to the community."),
     ("ideas", "Ideas", "Share ideas for Thinkbaby."),
 )
+TRIVIA_BOT_USERNAME = "TriviaBot"
+TRIVIA_ROUNDS = (
+    (
+        "Which planet has the largest volcano in our solar system?",
+        ("Earth", "Mars", "Venus", "Jupiter"),
+        1,
+    ),
+    (
+        "What is the chemical symbol for gold?",
+        ("Ag", "Gd", "Au", "Go"),
+        2,
+    ),
+    (
+        "How many sides does a hexagon have?",
+        ("Five", "Six", "Seven", "Eight"),
+        1,
+    ),
+    (
+        "What is the capital of Japan?",
+        ("Kyoto", "Osaka", "Tokyo", "Sapporo"),
+        2,
+    ),
+    (
+        "Which is the largest ocean on Earth?",
+        ("Atlantic", "Indian", "Arctic", "Pacific"),
+        3,
+    ),
+    (
+        "What is the most abundant gas in Earth's atmosphere?",
+        ("Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"),
+        1,
+    ),
+    (
+        "Which mammal is the largest animal on Earth?",
+        ("African elephant", "Giraffe", "Blue whale", "Polar bear"),
+        2,
+    ),
+    (
+        "Which instrument typically has 88 keys?",
+        ("Piano", "Harp", "Accordion", "Organ"),
+        0,
+    ),
+)
 DEFAULT_PRIVATE_CHANNELS = (
     ("links", "Links", "Owner-only links and resources.", 1, 0),
     ("rules", "Rules", "Community rules and expectations.", 0, 1),
@@ -168,6 +211,7 @@ DEFAULT_COSMETICS = (
 CSS_URL_PATTERN = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE)
 CSS_IMPORT_PATTERN = re.compile(r"(@import\s+)(['\"])(.*?)\2", re.IGNORECASE)
 DUMMY_PASSWORD_HASH = generate_password_hash("not-a-real-password")
+TRIVIA_BOT_PASSWORD_HASH = generate_password_hash(secrets.token_urlsafe(32))
 
 
 class ProxyError(ValueError):
@@ -290,6 +334,9 @@ def init_db():
             last_coin_reward_at TEXT,
             profile_background TEXT NOT NULL DEFAULT '',
             name_gradient TEXT NOT NULL DEFAULT '',
+            join_message TEXT NOT NULL DEFAULT '',
+            is_premium INTEGER NOT NULL DEFAULT 0,
+            is_bot INTEGER NOT NULL DEFAULT 0,
             xp INTEGER NOT NULL DEFAULT 0,
             chess_wins INTEGER NOT NULL DEFAULT 0,
             checkers_wins INTEGER NOT NULL DEFAULT 0,
@@ -387,6 +434,18 @@ def init_db():
             deleted_by INTEGER REFERENCES users(id),
             reply_to_id INTEGER REFERENCES messages(id)
         );
+        CREATE TABLE IF NOT EXISTS trivia_rounds (
+            id INTEGER PRIMARY KEY,
+            channel_id INTEGER NOT NULL REFERENCES channels(id),
+            created_by INTEGER NOT NULL REFERENCES users(id),
+            question TEXT NOT NULL,
+            choices_json TEXT NOT NULL,
+            answer_index INTEGER NOT NULL CHECK (answer_index BETWEEN 0 AND 3),
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'completed', 'expired')),
+            winner_id INTEGER REFERENCES users(id),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
         CREATE TABLE IF NOT EXISTS game_challenges (
             id INTEGER PRIMARY KEY,
             challenger_id INTEGER NOT NULL REFERENCES users(id),
@@ -464,6 +523,9 @@ def init_db():
         "last_coin_reward_at",
         "profile_background",
         "name_gradient",
+        "join_message",
+        "is_premium",
+        "is_bot",
         "xp",
         "chess_wins",
         "checkers_wins",
@@ -482,6 +544,10 @@ def init_db():
                 default = " TEXT NOT NULL DEFAULT '#c084fc'"
             if column == "coins":
                 default = " INTEGER NOT NULL DEFAULT 0"
+            if column in {"is_premium", "is_bot"}:
+                default = " INTEGER NOT NULL DEFAULT 0"
+            if column == "join_message":
+                default = " TEXT NOT NULL DEFAULT ''"
             if column in {"xp", "chess_wins", "checkers_wins"}:
                 default = " INTEGER NOT NULL DEFAULT 0"
             if column in {"chess_elo", "checkers_elo"}:
@@ -711,6 +777,27 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS game_challenges_winner_idx "
         "ON game_challenges(winner_id, game, status)"
     )
+    database.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS trivia_active_channel_idx "
+        "ON trivia_rounds(channel_id) WHERE status = 'active'"
+    )
+    trivia_bot = database.execute(
+        "SELECT id FROM users WHERE is_bot = 1 LIMIT 1"
+    ).fetchone()
+    if trivia_bot is None:
+        username = TRIVIA_BOT_USERNAME
+        suffix = 1
+        while database.execute(
+            "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE",
+            (username,),
+        ).fetchone():
+            suffix += 1
+            username = f"{TRIVIA_BOT_USERNAME}{suffix}"
+        database.execute(
+            "INSERT INTO users (username, password_hash, role, is_bot) "
+            "VALUES (?, ?, 'Member', 1)",
+            (username, TRIVIA_BOT_PASSWORD_HASH),
+        )
     emoji_migration = database.execute(
         "SELECT 1 FROM app_migrations "
         "WHERE name = 'transparent_custom_emoji_backgrounds'"
@@ -782,18 +869,48 @@ def load_user_and_check_csrf():
         else None
     )
     if g.user is not None:
-        database.execute(
-            "UPDATE users SET last_seen_at=? WHERE id=?",
-            (datetime.now(timezone.utc).isoformat(timespec="seconds"), g.user["id"]),
-        )
-    try:
-        database.execute("ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0")
-    except sqlite3.OperationalError:
-        pass
-    database.commit()
-    if g.user is not None:
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat(timespec="seconds")
+        online_cutoff = (now - timedelta(minutes=2)).isoformat(timespec="seconds")
+        database.execute("BEGIN IMMEDIATE")
+        became_online = database.execute(
+            """
+            UPDATE users SET last_seen_at = ?
+            WHERE id = ?
+              AND (last_seen_at IS NULL OR julianday(last_seen_at) < julianday(?))
+            """,
+            (now_text, g.user["id"], online_cutoff),
+        ).rowcount == 1
+        if not became_online:
+            database.execute(
+                "UPDATE users SET last_seen_at = ? WHERE id = ?",
+                (now_text, g.user["id"]),
+            )
+        if became_online:
+            joiner = database.execute(
+                "SELECT id, is_premium, join_message FROM users WHERE id = ?",
+                (g.user["id"],),
+            ).fetchone()
+            join_message = joiner["join_message"].strip()
+            if joiner["is_premium"] and join_message:
+                filtered = any(
+                    contains_filtered_word(join_message, row["word"])
+                    for row in database.execute(
+                        "SELECT word FROM word_filters"
+                    ).fetchall()
+                )
+                general = database.execute(
+                    "SELECT id FROM channels WHERE slug = 'general'"
+                ).fetchone()
+                if general is not None and not filtered:
+                    database.execute(
+                        "INSERT INTO messages (user_id, channel_id, content) "
+                        "VALUES (?, ?, ?)",
+                        (joiner["id"], general["id"], f"👋 {join_message[:160]}"),
+                    )
+        database.commit()
         g.user = database.execute(
-            "SELECT * FROM users WHERE id=?", (g.user["id"],)
+            "SELECT * FROM users WHERE id = ?", (g.user["id"],)
         ).fetchone()
 
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
@@ -1000,6 +1117,7 @@ def message_dict(row, viewer_id, viewer_role):
         "user_id": row["user_id"],
         "username": row["username"],
         "role": row["role"],
+        "is_bot": bool(row["is_bot"]) if "is_bot" in row.keys() else False,
         "role_badge": ROLE_BADGES[row["role"]],
         "name_gradient": (
             row["name_gradient"]
@@ -1067,7 +1185,7 @@ def active_mention_usernames(database):
     return [
         row["username"]
         for row in database.execute(
-            "SELECT username FROM users WHERE banned_at IS NULL "
+            "SELECT username FROM users WHERE banned_at IS NULL AND is_bot = 0 "
             "ORDER BY username COLLATE NOCASE"
         ).fetchall()
     ]
@@ -1198,7 +1316,8 @@ def index():
     text_channels = [item for item in channels if item["dm_user1"] is None]
     dm_channels = [item for item in channels if item["dm_user1"] is not None]
     members = database.execute(
-        "SELECT id, username FROM users WHERE id != ? AND banned_at IS NULL "
+        "SELECT id, username FROM users "
+        "WHERE id != ? AND banned_at IS NULL AND is_bot = 0 "
         "ORDER BY username COLLATE NOCASE",
         (g.user["id"],),
     ).fetchall()
@@ -1315,7 +1434,8 @@ def casino():
 def games():
     members = get_db().execute(
         "SELECT id, username FROM users "
-        "WHERE id != ? AND banned_at IS NULL ORDER BY username COLLATE NOCASE",
+        "WHERE id != ? AND banned_at IS NULL AND is_bot = 0 "
+        "ORDER BY username COLLATE NOCASE",
         (g.user["id"],),
     ).fetchall()
     return render_template(
@@ -1333,7 +1453,7 @@ def leaderboard():
                COUNT(messages.id) AS messages_sent
         FROM users
         LEFT JOIN messages ON messages.user_id = users.id
-        WHERE users.banned_at IS NULL
+        WHERE users.banned_at IS NULL AND users.is_bot = 0
         GROUP BY users.id
         ORDER BY (users.chess_wins + users.checkers_wins) DESC,
                  (users.chess_elo + users.checkers_elo) DESC,
@@ -1700,7 +1820,8 @@ def send_tip():
     database = get_db()
     database.execute("BEGIN IMMEDIATE")
     recipient = database.execute(
-        "SELECT id, username FROM users WHERE id = ? AND banned_at IS NULL",
+        "SELECT id, username FROM users "
+        "WHERE id = ? AND banned_at IS NULL AND is_bot = 0",
         (recipient_id,),
     ).fetchone()
     if recipient is None:
@@ -1949,7 +2070,8 @@ def create_game_challenge():
     if target_id == g.user["id"]:
         return jsonify(error="You cannot challenge yourself."), 400
     target = get_db().execute(
-        "SELECT id FROM users WHERE id = ? AND banned_at IS NULL",
+        "SELECT id FROM users "
+        "WHERE id = ? AND banned_at IS NULL AND is_bot = 0",
         (target_id,),
     ).fetchone()
     if target is None:
@@ -2138,17 +2260,35 @@ def profile():
 def settings():
     if request.method == "POST":
         theme_color = request.form.get("theme_color", "").strip()
+        join_message = request.form.get("join_message", "").strip()
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", theme_color):
             flash("Choose a valid accent color.", "error")
+        elif g.user["is_premium"] and len(join_message) > 160:
+            flash("Join messages must be 160 characters or fewer.", "error")
+        elif g.user["is_premium"] and any(
+            contains_filtered_word(join_message, row["word"])
+            for row in get_db().execute("SELECT word FROM word_filters").fetchall()
+        ):
+            flash("Your join message contains a filtered word.", "error")
         else:
-            get_db().execute(
-                "UPDATE users SET theme_color = ? WHERE id = ?",
-                (theme_color, g.user["id"]),
-            )
-            get_db().commit()
+            database = get_db()
+            if g.user["is_premium"]:
+                database.execute(
+                    "UPDATE users SET theme_color = ?, join_message = ? WHERE id = ?",
+                    (theme_color, join_message, g.user["id"]),
+                )
+                database.commit()
+            else:
+                database.execute(
+                    "UPDATE users SET theme_color = ? WHERE id = ?",
+                    (theme_color, g.user["id"]),
+                )
+                database.commit()
             flash("Your settings have been saved.", "success")
             return redirect(url_for("settings"))
-    return render_template("settings.html", user=g.user)
+    return render_template(
+        "settings.html", user=g.user, is_premium=bool(g.user["is_premium"])
+    )
 
 
 @app.get("/members/<username>")
@@ -2240,6 +2380,8 @@ def register():
             error = "Usernames must be 3–24 letters, numbers, or underscores."
         elif username.casefold() in {name.casefold() for name in OWNER_USERNAMES}:
             error = "That username is reserved for owner setup."
+        elif username.casefold().startswith(TRIVIA_BOT_USERNAME.casefold()):
+            error = "That username is reserved for Thinkbaby's trivia bot."
         elif len(password) < 12:
             error = "Use a password with at least 12 characters."
         elif email and (
@@ -2341,7 +2483,7 @@ def get_messages():
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
-               users.name_gradient,
+               users.name_gradient, users.is_bot,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -2475,7 +2617,7 @@ def send_message():
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
-               users.name_gradient,
+               users.name_gradient, users.is_bot,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -2504,6 +2646,144 @@ def send_message():
         coins=coins,
         coins_earned=reward.rowcount == 1,
     ), 201
+
+
+def post_trivia_bot_message(database, channel_id, content):
+    bot = database.execute(
+        "SELECT id FROM users WHERE is_bot = 1"
+    ).fetchone()
+    if bot is None:
+        raise RuntimeError("The trivia bot account has not been initialized.")
+    database.execute(
+        "INSERT INTO messages (user_id, channel_id, content) VALUES (?, ?, ?)",
+        (bot["id"], channel_id, content),
+    )
+
+
+@app.post("/api/trivia")
+@login_required
+def trivia_command():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Choose a trivia command."), 400
+    command = data.get("command")
+    channel_slug = data.get("channel", "general")
+    if not isinstance(command, str) or not isinstance(channel_slug, str):
+        return jsonify(error="Choose a valid trivia command and channel."), 400
+    command = command.strip()
+    is_start = command.casefold() == "!trivia"
+    answer_match = re.fullmatch(r"!answer\s+([a-d])", command, re.IGNORECASE)
+    if not is_start and answer_match is None:
+        return jsonify(error="Use !trivia or !answer A, B, C, or D."), 400
+    if g.user["muted_until"] is not None:
+        try:
+            if datetime.fromisoformat(g.user["muted_until"]) > datetime.now(timezone.utc):
+                return jsonify(error="You are muted."), 403
+        except ValueError:
+            pass
+
+    database = get_db()
+    channel = accessible_channel(
+        database, channel_slug, g.user["id"], g.user["role"]
+    )
+    if channel is None:
+        return jsonify(error="Channel not found or you do not have access."), 404
+    if (
+        channel["dm_user1"] is not None
+        or channel["is_staff"]
+        or channel["is_owner_only"]
+        or channel["read_only"]
+    ):
+        return jsonify(error="Trivia is only available in writable public channels."), 403
+
+    database.execute("BEGIN IMMEDIATE")
+    database.execute(
+        """
+        UPDATE trivia_rounds SET status = 'expired'
+        WHERE channel_id = ? AND status = 'active'
+          AND julianday(created_at) <= julianday('now', '-2 minutes')
+        """,
+        (channel["id"],),
+    )
+    if is_start:
+        active_round = database.execute(
+            "SELECT id FROM trivia_rounds "
+            "WHERE channel_id = ? AND status = 'active'",
+            (channel["id"],),
+        ).fetchone()
+        if active_round is not None:
+            database.commit()
+            return jsonify(error="A trivia round is already active. Answer with !answer A-D."), 409
+        recent_start = database.execute(
+            """
+            SELECT 1 FROM trivia_rounds
+            WHERE created_by = ?
+              AND julianday(created_at) > julianday('now', '-30 seconds')
+            """,
+            (g.user["id"],),
+        ).fetchone()
+        if recent_start is not None:
+            database.commit()
+            return jsonify(error="Wait 30 seconds before starting another trivia round."), 429
+
+        question, choices, answer_index = secrets.choice(TRIVIA_ROUNDS)
+        database.execute(
+            """
+            INSERT INTO trivia_rounds
+                (channel_id, created_by, question, choices_json, answer_index)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                channel["id"],
+                g.user["id"],
+                question,
+                json.dumps(choices),
+                answer_index,
+            ),
+        )
+        options = "  ".join(
+            f"{letter}) {choice}"
+            for letter, choice in zip("ABCD", choices)
+        )
+        post_trivia_bot_message(
+            database,
+            channel["id"],
+            f"🧠 Trivia time! {question}  {options}  "
+            "Reply with !answer A-D within 2 minutes.",
+        )
+        database.commit()
+        return jsonify(result="Trivia started! First correct answer wins."), 201
+
+    round_row = database.execute(
+        """
+        SELECT id, question, choices_json, answer_index
+        FROM trivia_rounds
+        WHERE channel_id = ? AND status = 'active'
+        """,
+        (channel["id"],),
+    ).fetchone()
+    if round_row is None:
+        database.commit()
+        return jsonify(error="There is no active trivia round. Start one with !trivia."), 409
+
+    answer_index = ord(answer_match.group(1).upper()) - ord("A")
+    if answer_index != round_row["answer_index"]:
+        database.commit()
+        return jsonify(result="Not quite—try again.", correct=False)
+
+    choices = json.loads(round_row["choices_json"])
+    database.execute(
+        "UPDATE trivia_rounds SET status = 'completed', winner_id = ? WHERE id = ?",
+        (g.user["id"], round_row["id"]),
+    )
+    post_trivia_bot_message(
+        database,
+        channel["id"],
+        f"🎉 {g.user['username']} got it! The answer was "
+        f"{choices[round_row['answer_index']]}."
+    )
+    database.commit()
+    return jsonify(result="Correct! The trivia bot announced the winner.", correct=True)
 
 
 @app.get("/api/soundboard")
@@ -2602,7 +2882,8 @@ def create_direct_message():
     if target_id == g.user["id"]:
         return jsonify(error="You cannot start a DM with yourself."), 400
     target = get_db().execute(
-        "SELECT id, username FROM users WHERE id = ? AND banned_at IS NULL",
+        "SELECT id, username FROM users "
+        "WHERE id = ? AND banned_at IS NULL AND is_bot = 0",
         (target_id,),
     ).fetchone()
     if target is None:
@@ -2779,7 +3060,7 @@ def get_presence():
         SELECT id, username, role, avatar_filename, custom_tag,
                custom_tag_color, name_gradient, last_seen_at
         FROM users
-        WHERE banned_at IS NULL
+        WHERE banned_at IS NULL AND is_bot = 0
         ORDER BY
             CASE WHEN last_seen_at IS NOT NULL AND last_seen_at >= ? THEN 0 ELSE 1 END,
             username COLLATE NOCASE
@@ -3133,7 +3414,8 @@ def run_staff_command():
         if len(args) < 1:
             return jsonify(error=f"Usage: {command} <username>"), 400
         target = database.execute(
-            "SELECT id, username, role FROM users WHERE username=? COLLATE NOCASE",
+            "SELECT id, username, role FROM users "
+            "WHERE username=? COLLATE NOCASE AND is_bot = 0",
             (args[0],),
         ).fetchone()
         if target is None:
@@ -3193,10 +3475,20 @@ def run_staff_command():
                 "UPDATE users SET banned_at=? WHERE id=?", (banned_at, target["id"])
             )
             database.commit()
+            reason = " ".join(args[1:]).strip() if command == "/ban" else ""
+            details = (
+                f"banned {target['username']}: {reason[:300]}"
+                if command == "/ban" and reason
+                else (
+                    f"banned {target['username']}"
+                    if command == "/ban"
+                    else f"unbanned {target['username']}"
+                )
+            )
             record_moderation_action(
                 target["id"],
                 "ban" if command == "/ban" else "unban",
-                f"{'banned' if command == '/ban' else 'unbanned'} {target['username']}",
+                details,
             )
             return jsonify(result=f"{target['username']} was {'banned' if command == '/ban' else 'unbanned'}.")
 
