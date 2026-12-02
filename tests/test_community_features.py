@@ -288,8 +288,38 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(christmas_tags, 15)
         self.assertEqual(premium_colors, 15)
         self.assertEqual(banner_count, len(thinkbaby.CHAT_BANNER_ITEMS))
-        self.assertEqual(len(thinkbaby.CHAT_BANNER_FLAG_CODES), 248)
+        self.assertEqual(
+            thinkbaby.CHAT_BANNER_FLAG_CODES,
+            ("US", "CA", "GB", "AU", "NZ", "FR", "DE", "IT", "ES", "JP",
+             "KR", "CN", "IN", "BR", "MX"),
+        )
+        self.assertEqual(len(thinkbaby.CHAT_BANNER_FLAG_CODES), 15)
         self.assertIn("Flag", page.get_data(as_text=True))
+
+    def test_removed_country_flags_are_hidden_and_cannot_be_equipped(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            retired_flag_id = database.execute(
+                """
+                INSERT INTO shop_items
+                    (name, emoji, description, cost, is_premium, item_type, style_key)
+                VALUES ('AF Flag', '', 'Retired flag', 1000, 0, 'chat_banner', 'flag-af')
+                """
+            ).lastrowid
+            database.commit()
+
+        page = self.client.get("/shop")
+        self.assertNotIn(b"AF Flag", page.data)
+        response = self.client.post(
+            "/api/shop/select",
+            json={"item_id": retired_flag_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.get_json()["error"],
+            "This cosmetic is not configured correctly.",
+        )
 
     def test_banner_themes_and_reduce_motion_setting_are_available(self):
         settings = self.client.get("/settings")
