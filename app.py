@@ -149,7 +149,7 @@ EMAIL_PATTERN = re.compile(
 )
 DEFAULT_CHANNELS = (
     ("general", "General", "A cozy place to chat."),
-    ("introductions", "Introductions", "Say hello to the community."),
+    ("updates", "Updates", "Official Thinkbaby community updates."),
     ("ideas", "Ideas", "Share ideas for Thinkbaby."),
 )
 TRIVIA_BOT_USERNAME = "TriviaBot"
@@ -227,11 +227,50 @@ NAME_GRADIENT_COLORS = {
     "dragonfruit": "linear-gradient(90deg,#fb7185,#d946ef,#7c3aed,#fb7185)",
     "moonlight": "linear-gradient(90deg,#f1f5f9,#a5b4fc,#64748b,#f1f5f9)",
     "firefly": "linear-gradient(90deg,#bef264,#4ade80,#fef08a,#bef264)",
+    "christmas": "linear-gradient(90deg,#f8fafc,#22c55e,#ef4444,#facc15,#f8fafc)",
 }
 NAME_GRADIENT_STYLES = set(NAME_GRADIENT_COLORS)
 PREMIUM_NAME_GRADIENT_STYLES = set(NAME_GRADIENT_COLORS) - {
-    "aurora", "sunset", "ocean", "berry", "galaxy", "candy", "ember", "mint", "pearl"
+    "aurora", "sunset", "ocean", "berry", "galaxy", "candy", "ember", "mint",
+    "pearl", "christmas"
 }
+CHRISTMAS_TAG_NAMES = frozenset({
+    "Snowflake", "Holly", "Candy Cane", "North Star", "Evergreen", "Cranberry",
+    "Tinsel", "Mistletoe", "Yuletide", "Icicle", "Pinecone", "Hollyberry",
+    "Giftwrap", "Jingle Bell", "Reindeer",
+})
+CHAT_BANNER_FLAG_CODES = tuple(
+    "AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ "
+    "BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR "
+    "CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR "
+    "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID "
+    "IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ "
+    "LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP "
+    "MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA "
+    "PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE "
+    "SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM "
+    "TF TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT "
+    "ZA ZM ZW"
+    .split()
+)
+
+
+def country_flag_emoji(country_code):
+    return "".join(chr(127397 + ord(letter)) for letter in country_code)
+
+
+CHAT_BANNER_ITEMS = {
+    f"flag-{code.lower()}": (
+        f"{country_flag_emoji(code)} {code} Flag",
+        country_flag_emoji(code),
+    )
+    for code in CHAT_BANNER_FLAG_CODES
+}
+CHAT_BANNER_ITEMS.update({
+    "christmas-presents": ("Christmas Presents", "🎁"),
+    "christmas-tree": ("Christmas Tree", "🎄"),
+})
+CHAT_BANNER_STYLES = frozenset(CHAT_BANNER_ITEMS)
 PROFILE_FONT_STYLES = {
     "bubble": '"Comic Sans MS", "Trebuchet MS", sans-serif',
     "classic": 'Georgia, "Times New Roman", serif',
@@ -260,21 +299,21 @@ DEFAULT_TAGS = (
     ("He / Him", "Pronouns: he / him.", "#60a5fa", 2000, 0),
     ("She / Her", "Pronouns: she / her.", "#f472b6", 2000, 0),
     ("Tungtung Gold", "A golden Tungtung community tag.", "#facc15", 3000, 0),
-    ("Christmas: Snowflake", "A festive winter glow.", "#f8fafc", 2000, 0),
-    ("Christmas: Holly", "A festive winter glow.", "#22c55e", 2000, 0),
-    ("Christmas: Candy Cane", "A festive winter glow.", "#ef4444", 2000, 0),
-    ("Christmas: North Star", "A festive winter glow.", "#f8fafc", 2000, 0),
-    ("Christmas: Evergreen", "A festive winter glow.", "#22c55e", 2000, 0),
-    ("Christmas: Cranberry", "A festive winter glow.", "#ef4444", 2000, 0),
-    ("Christmas: Tinsel", "A festive winter glow.", "#f8fafc", 2000, 0),
-    ("Christmas: Mistletoe", "A festive winter glow.", "#22c55e", 2000, 0),
-    ("Christmas: Yuletide", "A festive winter glow.", "#ef4444", 2000, 0),
-    ("Christmas: Icicle", "A festive winter glow.", "#f8fafc", 2000, 0),
-    ("Christmas: Pinecone", "A festive winter glow.", "#22c55e", 2000, 0),
-    ("Christmas: Hollyberry", "A festive winter glow.", "#ef4444", 2000, 0),
-    ("Christmas: Giftwrap", "A festive winter glow.", "#f8fafc", 2000, 0),
-    ("Christmas: Jingle Bell", "A festive winter glow.", "#22c55e", 2000, 0),
-    ("Christmas: Reindeer", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Snowflake", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Holly", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Candy Cane", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("North Star", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Evergreen", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Cranberry", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Tinsel", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Mistletoe", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Yuletide", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Icicle", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Pinecone", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Hollyberry", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Giftwrap", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Jingle Bell", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Reindeer", "A festive winter glow.", "#ef4444", 2000, 0),
 )
 DEFAULT_COSMETICS = (
     ("Sunset Profile", "A warm gradient for your profile.", 2000, "background", "sunset"),
@@ -292,6 +331,7 @@ DEFAULT_COSMETICS = (
     ("Ember Name", "A warm, animated ember-colored name.", 3000, "name_gradient", "ember"),
     ("Mint Name", "A fresh, animated mint-colored name.", 3000, "name_gradient", "mint"),
     ("Pearl Name", "A luminous, animated pearl-colored name.", 3000, "name_gradient", "pearl"),
+    ("Christmas Glow Name", "A glowing, animated Christmas name color.", 1000, "name_gradient", "christmas"),
 )
 CSS_URL_PATTERN = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE)
 CSS_IMPORT_PATTERN = re.compile(r"(@import\s+)(['\"])(.*?)\2", re.IGNORECASE)
@@ -411,6 +451,7 @@ def init_db():
             email TEXT,
             trial_mod_until TEXT,
             banner_filename TEXT NOT NULL DEFAULT '',
+            chat_banner TEXT NOT NULL DEFAULT '',
             custom_tag TEXT NOT NULL DEFAULT '',
             muted_until TEXT,
             banned_at TEXT,
@@ -622,6 +663,7 @@ def init_db():
         database.execute("ALTER TABLE users ADD COLUMN trial_mod_until TEXT")
     for column in (
         "banner_filename",
+        "chat_banner",
         "custom_tag",
         "custom_tag_color",
         "muted_until",
@@ -647,7 +689,8 @@ def init_db():
         if column not in user_columns:
             default = " TEXT"
             if column in {
-                "banner_filename", "custom_tag", "profile_background", "name_gradient"
+                "banner_filename", "chat_banner", "custom_tag",
+                "profile_background", "name_gradient"
             }:
                 default = " TEXT NOT NULL DEFAULT ''"
             if column == "profile_font":
@@ -726,11 +769,68 @@ def init_db():
         "ON channels(dm_user1, dm_user2) WHERE dm_user1 IS NOT NULL"
     )
 
+    updates_channel_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'introductions_to_updates_v1'"
+    ).fetchone()
+    if updates_channel_migration is None:
+        introductions = database.execute(
+            "SELECT id FROM channels WHERE slug = 'introductions'"
+        ).fetchone()
+        updates = database.execute(
+            "SELECT id FROM channels WHERE slug = 'updates'"
+        ).fetchone()
+        if introductions is not None and updates is None:
+            database.execute(
+                """
+                UPDATE channels
+                SET slug = 'updates', name = 'Updates',
+                    topic = 'Official Thinkbaby community updates.',
+                    read_only = 1, is_staff = 0, is_owner_only = 0
+                WHERE id = ?
+                """,
+                (introductions["id"],),
+            )
+        elif introductions is not None and updates is not None:
+            old_channel_id = introductions["id"]
+            updates_channel_id = updates["id"]
+            database.execute(
+                """
+                DELETE FROM dm_word_filters
+                WHERE channel_id = ? AND EXISTS (
+                    SELECT 1 FROM dm_word_filters AS existing_filter
+                    WHERE existing_filter.user_id = dm_word_filters.user_id
+                      AND existing_filter.channel_id = ?
+                      AND existing_filter.word = dm_word_filters.word
+                )
+                """,
+                (old_channel_id, updates_channel_id),
+            )
+            for table in (
+                "messages", "trivia_rounds", "soundboard_events", "dm_word_filters"
+            ):
+                database.execute(
+                    f"UPDATE {table} SET channel_id = ? WHERE channel_id = ?",
+                    (updates_channel_id, old_channel_id),
+                )
+            database.execute("DELETE FROM channels WHERE id = ?", (old_channel_id,))
+        database.execute(
+            """
+            UPDATE channels
+            SET name = 'Updates', topic = 'Official Thinkbaby community updates.',
+                read_only = 1, is_staff = 0, is_owner_only = 0
+            WHERE slug = 'updates'
+            """
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) VALUES ('introductions_to_updates_v1')"
+        )
+
     for slug, name, topic in DEFAULT_CHANNELS:
         database.execute(
             "INSERT OR IGNORE INTO channels (slug, name, topic) VALUES (?, ?, ?)",
             (slug, name, topic),
         )
+    database.execute("UPDATE channels SET read_only = 1 WHERE slug = 'updates'")
     database.executemany(
         "INSERT OR IGNORE INTO channels "
         "(slug, name, topic, is_owner_only, read_only) VALUES (?, ?, ?, ?, ?)",
@@ -894,6 +994,27 @@ def init_db():
             "INSERT INTO app_migrations (name) "
             "VALUES ('initial_staff_role_reset_v1')"
         )
+    christmas_tag_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'christmas_tag_names_v1'"
+    ).fetchone()
+    if christmas_tag_migration is None:
+        database.execute(
+            """
+            UPDATE shop_items
+            SET name = substr(name, length('Christmas: ') + 1)
+            WHERE item_type = 'tag' AND name LIKE 'Christmas: %'
+            """
+        )
+        database.execute(
+            """
+            UPDATE users
+            SET custom_tag = substr(custom_tag, length('Christmas: ') + 1)
+            WHERE custom_tag LIKE 'Christmas: %'
+            """
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) VALUES ('christmas_tag_names_v1')"
+        )
     database.executemany(
         """
         INSERT OR IGNORE INTO shop_items
@@ -912,6 +1033,20 @@ def init_db():
             (
                 f"{style_key.replace('-', ' ').title()} Premium Name",
                 "A glowing, animated Premium name color.",
+                style_key,
+            ),
+        )
+    for style_key, (name, emoji) in CHAT_BANNER_ITEMS.items():
+        database.execute(
+            """
+            INSERT OR IGNORE INTO shop_items
+                (name, emoji, description, cost, is_premium, item_type, style_key)
+            VALUES (?, ?, ?, 1000, 0, 'chat_banner', ?)
+            """,
+            (
+                name,
+                emoji,
+                "A banner displayed only on your live profile in chat.",
                 style_key,
             ),
         )
@@ -1636,6 +1771,10 @@ def index():
         role_badges=ROLE_BADGES,
         name_gradient_styles=sorted(NAME_GRADIENT_STYLES),
         name_gradient_colors=NAME_GRADIENT_COLORS,
+        christmas_tag_names=CHRISTMAS_TAG_NAMES,
+        chat_banner_emojis={
+            key: value[1] for key, value in CHAT_BANNER_ITEMS.items()
+        },
         audio_consent_stored=bool(g.user["audio_consent_at"]),
         channels=text_channels,
         dm_channels=dm_channels,
@@ -1709,6 +1848,10 @@ def shop():
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
         name_gradient_colors=NAME_GRADIENT_COLORS,
+        christmas_tag_names=CHRISTMAS_TAG_NAMES,
+        chat_banner_emojis={
+            key: value[1] for key, value in CHAT_BANNER_ITEMS.items()
+        },
     )
 
 
@@ -2050,6 +2193,10 @@ def select_shop_tag():
             item["item_type"] == "name_gradient"
             and item["style_key"] in NAME_GRADIENT_STYLES
         )
+        or (
+            item["item_type"] == "chat_banner"
+            and item["style_key"] in CHAT_BANNER_STYLES
+        )
     )
     if not valid_style:
         database.rollback()
@@ -2081,9 +2228,14 @@ def select_shop_tag():
             "UPDATE users SET profile_background=? WHERE id=?",
             (item["style_key"], g.user["id"]),
         )
-    else:
+    elif item["item_type"] == "name_gradient":
         database.execute(
             "UPDATE users SET name_gradient=? WHERE id=?",
+            (item["style_key"], g.user["id"]),
+        )
+    else:
+        database.execute(
+            "UPDATE users SET chat_banner=? WHERE id=?",
             (item["style_key"], g.user["id"]),
         )
     coins = database.execute(
@@ -2109,6 +2261,7 @@ def unequip_shop_item():
         "tag": "custom_tag = '', custom_tag_color = '#a8a8a8'",
         "background": "profile_background = ''",
         "name_gradient": "name_gradient = ''",
+        "chat_banner": "chat_banner = ''",
     }
     if not isinstance(item_type, str) or item_type not in updates:
         return jsonify(error="Choose a valid cosmetic to remove."), 400
@@ -2842,6 +2995,7 @@ def profile():
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
         name_gradient_colors=NAME_GRADIENT_COLORS,
+        christmas_tag_names=CHRISTMAS_TAG_NAMES,
         profile_font_styles=PROFILE_FONT_STYLES,
         is_premium=bool(g.user["is_premium"]),
     )
@@ -2890,6 +3044,7 @@ def member_profile(username):
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
         name_gradient_colors=NAME_GRADIENT_COLORS,
+        christmas_tag_names=CHRISTMAS_TAG_NAMES,
         profile_font_styles=PROFILE_FONT_STYLES,
     )
 
@@ -3660,7 +3815,7 @@ def get_presence():
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat(timespec="seconds")
     rows = get_db().execute(
         """
-        SELECT id, username, role, avatar_filename, custom_tag,
+        SELECT id, username, role, avatar_filename, chat_banner, custom_tag,
                custom_tag_color, name_gradient, is_premium, last_seen_at
         FROM users
         WHERE banned_at IS NULL AND is_bot = 0

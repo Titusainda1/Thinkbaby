@@ -254,7 +254,11 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertIn(b"He / Him", page.data)
         self.assertIn(b"She / Her", page.data)
         self.assertIn(b"Tungtung Gold", page.data)
-        self.assertIn(b"Christmas: Reindeer", page.data)
+        self.assertIn(b"Reindeer", page.data)
+        self.assertNotIn(b"Christmas: Reindeer", page.data)
+        self.assertIn(b"Christmas Glow Name", page.data)
+        self.assertIn(b"Profile banners", page.data)
+        self.assertIn(b"Name colors", page.data)
         self.assertNotIn(b"Stargazer", page.data)
         self.assertNotIn(b"Grey Thinker", page.data)
         with thinkbaby.app.app_context():
@@ -262,14 +266,110 @@ class CommunityFeaturesTest(unittest.TestCase):
             database = thinkbaby.get_db()
             christmas_tags = database.execute(
                 "SELECT COUNT(*) FROM shop_items "
-                "WHERE item_type = 'tag' AND name LIKE 'Christmas:%'"
+                "WHERE item_type = 'tag' AND name IN "
+                "('Snowflake', 'Holly', 'Candy Cane', 'North Star', 'Evergreen', "
+                "'Cranberry', 'Tinsel', 'Mistletoe', 'Yuletide', 'Icicle', "
+                "'Pinecone', 'Hollyberry', 'Giftwrap', 'Jingle Bell', 'Reindeer')"
             ).fetchone()[0]
             premium_colors = database.execute(
                 "SELECT COUNT(*) FROM shop_items "
                 "WHERE item_type = 'name_gradient' AND is_premium = 1"
             ).fetchone()[0]
+            banner_count = database.execute(
+                "SELECT COUNT(*) FROM shop_items WHERE item_type = 'chat_banner'"
+            ).fetchone()[0]
         self.assertEqual(christmas_tags, 15)
         self.assertEqual(premium_colors, 15)
+        self.assertEqual(banner_count, len(thinkbaby.CHAT_BANNER_ITEMS))
+        self.assertEqual(len(thinkbaby.CHAT_BANNER_FLAG_CODES), 248)
+        self.assertIn("Flag", page.get_data(as_text=True))
+
+    def test_christmas_tag_rename_migration_updates_equipped_tag(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE shop_items SET name = 'Christmas: Snowflake' "
+                "WHERE item_type = 'tag' AND name = 'Snowflake'"
+            )
+            database.execute(
+                "UPDATE users SET custom_tag = 'Christmas: Snowflake' "
+                "WHERE id = ?",
+                (self.owner_id,),
+            )
+            database.execute(
+                "DELETE FROM app_migrations WHERE name = 'christmas_tag_names_v1'"
+            )
+            database.commit()
+            thinkbaby.init_db()
+            item_name = database.execute(
+                "SELECT name FROM shop_items WHERE item_type = 'tag' "
+                "AND name = 'Snowflake'"
+            ).fetchone()["name"]
+            equipped_tag = database.execute(
+                "SELECT custom_tag FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()["custom_tag"]
+            old_names = database.execute(
+                "SELECT COUNT(*) FROM shop_items WHERE name LIKE 'Christmas: %'"
+            ).fetchone()[0]
+        self.assertEqual(item_name, "Snowflake")
+        self.assertEqual(equipped_tag, "Snowflake")
+        self.assertEqual(old_names, 0)
+
+    def test_christmas_name_color_is_1000_coins_and_chat_banners_only_affect_presence(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET coins = 1000 WHERE id = ?", (self.owner_id,)
+            )
+            name_color_id = database.execute(
+                "SELECT id FROM shop_items WHERE item_type = 'name_gradient' "
+                "AND style_key = 'christmas'"
+            ).fetchone()["id"]
+            banner_id = database.execute(
+                "SELECT id FROM shop_items WHERE item_type = 'chat_banner' "
+                "AND style_key = 'christmas-tree'"
+            ).fetchone()["id"]
+            database.commit()
+
+        name_color = self.client.post(
+            "/api/shop/select",
+            json={"item_id": name_color_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(name_color.status_code, 200)
+        self.assertEqual(name_color.get_json()["coins"], 0)
+        self.assertEqual(name_color.get_json()["style_key"], "christmas")
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET coins = 1000 WHERE id = ?", (self.owner_id,)
+            )
+            database.commit()
+        banner = self.client.post(
+            "/api/shop/select",
+            json={"item_id": banner_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(banner.status_code, 200)
+        presence = self.client.get("/api/presence").get_json()["users"]
+        owner = next(member for member in presence if member["id"] == self.owner_id)
+        self.assertEqual(owner["chat_banner"], "christmas-tree")
+        self.assertNotIn(b"christmas-tree", self.client.get("/members/Titus").data)
+        self.assertIn(b"chatBannerEmojis", self.client.get("/").data)
+        self.assertEqual(
+            self.client.post(
+                "/api/shop/unequip",
+                json={"item_type": "chat_banner"},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            ).status_code,
+            200,
+        )
+        owner = next(
+            member
+            for member in self.client.get("/api/presence").get_json()["users"]
+            if member["id"] == self.owner_id
+        )
+        self.assertEqual(owner["chat_banner"], "")
 
     def test_homepage_has_no_duplicate_top_navigation_or_browse_together_copy(self):
         page = self.client.get("/")
@@ -1105,6 +1205,82 @@ class CommunityFeaturesTest(unittest.TestCase):
             201,
         )
 
+    def test_introductions_channel_is_renamed_in_place_to_updates(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute("DELETE FROM channels WHERE slug = 'updates'")
+            introductions_id = database.execute(
+                "INSERT INTO channels (slug, name, topic) "
+                "VALUES ('introductions', 'Introductions', 'Say hello.')"
+            ).lastrowid
+            database.execute(
+                "DELETE FROM app_migrations "
+                "WHERE name = 'introductions_to_updates_v1'"
+            )
+            database.commit()
+            thinkbaby.init_db()
+            channel = database.execute(
+                "SELECT id, name, read_only FROM channels WHERE slug = 'updates'"
+            ).fetchone()
+        self.assertEqual(channel["id"], introductions_id)
+        self.assertEqual(channel["name"], "Updates")
+        self.assertEqual(channel["read_only"], 1)
+
+    def test_existing_introductions_messages_migrate_to_read_only_updates(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            updates_id = database.execute(
+                "SELECT id FROM channels WHERE slug = 'updates'"
+            ).fetchone()["id"]
+            introductions_id = database.execute(
+                "INSERT INTO channels (slug, name, topic) "
+                "VALUES ('introductions', 'Introductions', 'Say hello.')"
+            ).lastrowid
+            database.execute(
+                "INSERT INTO messages (user_id, channel_id, content) "
+                "VALUES (?, ?, 'An old introduction')",
+                (self.member_id, introductions_id),
+            )
+            database.execute(
+                "DELETE FROM app_migrations "
+                "WHERE name = 'introductions_to_updates_v1'"
+            )
+            database.commit()
+            thinkbaby.init_db()
+            channel = database.execute(
+                "SELECT id, name, read_only FROM channels WHERE slug = 'updates'"
+            ).fetchone()
+            old_channel = database.execute(
+                "SELECT 1 FROM channels WHERE slug = 'introductions'"
+            ).fetchone()
+            old_message = database.execute(
+                "SELECT channel_id FROM messages WHERE content = 'An old introduction'"
+            ).fetchone()
+
+        self.assertEqual(channel["id"], updates_id)
+        self.assertEqual(channel["name"], "Updates")
+        self.assertEqual(channel["read_only"], 1)
+        self.assertIsNone(old_channel)
+        self.assertEqual(old_message["channel_id"], updates_id)
+        self.assertEqual(self.client.get("/?channel=updates").status_code, 200)
+        self.assertEqual(self.create_member_client().get("/?channel=introductions").status_code, 404)
+        self.assertEqual(
+            self.create_member_client().post(
+                "/api/messages",
+                json={"content": "Member update", "channel": "updates"},
+                headers={"X-CSRF-Token": "member-csrf-token"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/messages",
+                json={"content": "Official update", "channel": "updates"},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            ).status_code,
+            201,
+        )
+
     def test_owner_links_channel_and_owner_only_read_only_rules(self):
         member = self.create_member_client()
         self.assertEqual(self.client.get("/?channel=links").status_code, 200)
@@ -1906,7 +2082,7 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertIsNotNone(invitation["used_by"])
 
     def test_channel_page_uses_image_branding_and_role_tools(self):
-        response = self.client.get("/?channel=introductions")
+        response = self.client.get("/?channel=updates")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Owner tools", response.data)
         self.assertIn(b'id="command-popup"', response.data)

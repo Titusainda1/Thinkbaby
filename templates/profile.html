@@ -32,6 +32,7 @@
     .profile-card.profile-background-cosmic { background: linear-gradient(140deg,#11172e,#42265d,#1b4960); }
     .banner { height: 190px; background: linear-gradient(0deg, #0009, #0001), url("{% if profile_user['banner_filename'] %}{{ url_for('uploaded_file', filename=profile_user['banner_filename']) }}{% else %}{{ url_for('static', filename='thinkbaby.png') }}{% endif %}") center 35% / cover; }
     .profile-content { position: relative; padding: 0 26px 26px; background: #1a1a1acc; font-family: {{ profile_font_styles[profile_user['profile_font']] if profile_user['profile_font'] in profile_font_styles else profile_font_styles['modern'] }}; }
+    .profile-content { display:flow-root; }
     .profile-background-aurora .profile-content { background: linear-gradient(135deg,#163d51dd,#382b55dd,#17443edd); }
     .profile-background-sunset .profile-content { background: linear-gradient(135deg,#623047dd,#8e5637dd,#49345fdd); }
     .profile-background-midnight .profile-content { background: linear-gradient(135deg,#111827ee,#292447ee,#132832ee); }
@@ -39,11 +40,12 @@
     .profile-background-rose .profile-content { background: linear-gradient(135deg,#742e48dd,#a65369dd,#5b375bdd); }
     .profile-background-cosmic .profile-content { background: linear-gradient(135deg,#11172eee,#42265dee,#1b4960ee); }
     .avatar { position: relative; display: grid; width: 94px; height: 94px; place-items: center; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
-    .avatar::after { position:absolute; z-index:2; top:-12px; left:-5px; width:34px; height:29px; content:""; transform:scaleX(-1) rotate(-12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 2px 3px #0008); }
+    .avatar::after { position:absolute; z-index:2; top:-12px; left:-5px; width:34px; height:29px; content:""; transform:rotate(12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 2px 3px #0008); }
     .avatar img { width: 100%; height: 100%; border-radius:50%; object-fit: cover; }
     h1 { margin: 13px 0 4px; font-size: 25px; letter-spacing: -.04em; }
     @keyframes gradientFlow { to { background-position: 250% center; } }
     .name-gradient { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; filter:drop-shadow(0 0 5px #e879f988); }
+    .name-gradient-christmas { filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px #22c55e) drop-shadow(0 0 13px #ef4444); }
     {% for gradient_name, gradient in name_gradient_colors.items() %}
     .name-gradient-{{ gradient_name }} { background-image:{{ gradient }}; }
     {% endfor %}
@@ -114,7 +116,7 @@
         <h1{% if profile_user['name_gradient'] in name_gradient_styles %} class="name-gradient name-gradient-{{ profile_user['name_gradient'] }}"{% endif %}>{{ profile_user["username"] }}</h1>
         <span class="role">{{ role_badges[profile_user["role"]] }} {{ profile_user["role"] }}</span>
         {% if profile_user["is_premium"] %}<span class="premium-badge">✦ thinkbaby Premium</span>{% endif %}
-        {% if profile_user["custom_tag"] %}<span class="tag{% if profile_user['custom_tag'].startswith('Christmas:') %} christmas-tag{% endif %}" style="border-color: {{ profile_user['custom_tag_color'] }}; color: {{ profile_user['custom_tag_color'] }}">{{ profile_user["custom_tag"] }}</span>{% endif %}
+        {% if profile_user["custom_tag"] %}<span class="tag{% if profile_user['custom_tag'] in christmas_tag_names %} christmas-tag{% endif %}" style="border-color: {{ profile_user['custom_tag_color'] }}; color: {{ profile_user['custom_tag_color'] }}">{{ profile_user["custom_tag"] }}</span>{% endif %}
         {% if profile_user["is_premium"] and profile_user["profile_song"] %}<audio class="profile-song" controls preload="none" src="{{ profile_user['profile_song'] }}">Your browser does not support audio.</audio>{% endif %}
         {% for category, message in get_flashed_messages(with_categories=true) %}
         <div class="notice {{ category }}" role="status">{{ message }}</div>
@@ -167,7 +169,7 @@
             <a class="back" href="{{ url_for('premium') }}">Explore Premium</a>
             {% endif %}
             <div class="premium-colors{% if not is_premium %} locked{% endif %}" aria-label="Premium name color previews">
-              {% for gradient_name in name_gradient_colors if gradient_name not in ('aurora', 'sunset', 'ocean', 'berry', 'galaxy', 'candy', 'ember', 'mint', 'pearl') %}
+              {% for gradient_name in name_gradient_colors if gradient_name not in ('aurora', 'sunset', 'ocean', 'berry', 'galaxy', 'candy', 'ember', 'mint', 'pearl', 'christmas') %}
               <span class="name-gradient name-gradient-{{ gradient_name }}">{{ gradient_name|replace('-', ' ')|title }}{% if not is_premium %} 🔒{% endif %}</span>
               {% endfor %}
             </div>

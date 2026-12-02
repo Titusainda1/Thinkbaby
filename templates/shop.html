@@ -25,6 +25,9 @@
     .equipped-cosmetics button { margin:0; border:1px solid #64517a; color:#eee; background:#ffffff0b; }
     .item-type { color:#bdb2ca; font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
     .item-preview { display:grid; min-height:50px; place-items:center; overflow:hidden; border:1px solid #ffffff24; border-radius:12px; margin-top:12px; color:#fff; font-size:12px; font-weight:800; text-shadow:0 1px 5px #000; }
+    .chat-banner-preview { display:flex; justify-content:space-between; gap:8px; padding:7px 12px; background:linear-gradient(110deg,#22352f,#342b43); }
+    .chat-banner-preview span { font-size:26px; }
+    .chat-banner-preview small { color:#ded4e8; font-size:10px; text-shadow:none; }
     .profile-background-aurora { background:linear-gradient(130deg,#143c50,#422d5e,#164b49); }
     .profile-background-sunset { background:linear-gradient(130deg,#6e3045,#9a5a35,#563a74); }
     .profile-background-midnight { background:linear-gradient(130deg,#101728,#2d2650,#142b35); }
@@ -33,6 +36,7 @@
     .profile-background-cosmic { background:linear-gradient(130deg,#11172e,#42265d,#1b4960); }
     @keyframes gradientFlow { to { background-position: 250% center; } }
     .name-gradient { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; filter:drop-shadow(0 0 5px #e879f988); }
+    .name-gradient-christmas { filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px #22c55e) drop-shadow(0 0 13px #ef4444); }
     {% for gradient_name, gradient in name_gradient_colors.items() %}
     .name-gradient-{{ gradient_name }} { background-image:{{ gradient }}; }
     {% endfor %}
@@ -40,9 +44,12 @@
     .owner-tools { display:grid; gap:8px; margin:18px 0; border:1px solid #454545; border-radius:14px; padding:14px; background:#181818; }
     .owner-tools input { border:1px solid #4a4a4a; border-radius:8px; padding:9px; color:#eee; background:#101010; }
     #shop-error { min-height:18px; color:#ffc4c4; font-size:12px; }
-    .shop-tools { display:grid; grid-template-columns:minmax(180px,2fr) repeat(2,minmax(140px,1fr)); gap:10px; margin:18px 0 12px; }
+    .shop-tools { display:grid; grid-template-columns:minmax(180px,2fr) minmax(140px,1fr); gap:10px; margin:18px 0 12px; }
     .shop-tools input, .shop-tools select { width:100%; min-width:0; border:1px solid #4a4a4a; border-radius:10px; padding:11px; color:#eee; background:#171717; font:inherit; }
     .shop-toggles { display:flex; flex-wrap:wrap; gap:14px; grid-column:1/-1; color:#d5c9e2; font-size:12px; }
+    .shop-sections { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 12px; border-bottom:1px solid #ffffff20; padding-bottom:12px; }
+    .shop-section { margin:0; border:1px solid #544663; border-radius:999px; padding:9px 13px; color:#d8cce8; background:#ffffff0b; }
+    .shop-section[aria-pressed="true"] { border-color:#c49de5; color:#fff; background:#704a9238; }
     .shop-toggles label { display:flex; align-items:center; gap:7px; }
     .shop-count { min-height:20px; margin:0 0 12px; color:#aaa; font-size:12px; }
     .empty-results { grid-column:1/-1; border:1px dashed #514565; border-radius:14px; padding:24px; color:#cbbbe0; text-align:center; }
@@ -56,6 +63,8 @@
       main { margin:22px auto; }
       .shop-tools { grid-template-columns:1fr; }
       .shop-toggles { grid-column:auto; }
+      .shop-sections { flex-wrap:nowrap; overflow-x:auto; }
+      .shop-section { flex:0 0 auto; }
       .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
       .item { min-height:160px; }
       button, .back { min-height:44px; }
@@ -74,12 +83,13 @@
   </header>
   <main>
     <h1>Thinkbaby Shop</h1>
-    <div class="subtitle">Find your style: fixed-color tags, profile themes, and animated name colors.</div>
+    <div class="subtitle">Shop tags, moving name colors, profile themes, and chat banners that appear only beside live profiles.</div>
     <div id="shop-error" role="alert"></div>
     <div class="equipped-cosmetics" aria-label="Equipped cosmetics">
       {% if user["custom_tag"] %}<button type="button" data-unequip="tag">Remove equipped tag</button>{% endif %}
       {% if user["profile_background"] %}<button type="button" data-unequip="background">Clear profile background</button>{% endif %}
       {% if user["name_gradient"] %}<button type="button" data-unequip="name_gradient">Clear name color</button>{% endif %}
+      {% if user["chat_banner"] %}<button type="button" data-unequip="chat_banner">Clear profile banner</button>{% endif %}
     </div>
     {% if role_rank >= 5 %}
     <form class="owner-tools" id="tag-form">
@@ -98,15 +108,6 @@
         <input id="shop-search" type="search" placeholder="Search names and descriptions" autocomplete="off">
       </label>
       <label>
-        <span class="subtitle">Category</span>
-        <select id="shop-category">
-          <option value="all">All categories</option>
-          <option value="tag">Tags</option>
-          <option value="background">Profile backgrounds</option>
-          <option value="name_gradient">Name colors</option>
-        </select>
-      </label>
-      <label>
         <span class="subtitle">Sort by</span>
         <select id="shop-sort">
           <option value="default">Featured</option>
@@ -120,6 +121,13 @@
         <label><input id="shop-affordable" type="checkbox"> Affordable only</label>
       </div>
     </section>
+    <nav class="shop-sections" aria-label="Shop sections">
+      <button class="shop-section" type="button" data-shop-section="all" aria-pressed="true">All items</button>
+      <button class="shop-section" type="button" data-shop-section="tag" aria-pressed="false">Tags</button>
+      <button class="shop-section" type="button" data-shop-section="name_gradient" aria-pressed="false">Name colors</button>
+      <button class="shop-section" type="button" data-shop-section="chat_banner" aria-pressed="false">Profile banners</button>
+      <button class="shop-section" type="button" data-shop-section="background" aria-pressed="false">Profile backgrounds</button>
+    </nav>
     <p class="shop-count" id="shop-count" aria-live="polite"></p>
     <section class="grid" id="shop-grid">
       {% for item in items %}
@@ -135,10 +143,12 @@
         <div class="item-preview profile-background-{{ item['style_key'] }}">Profile background</div>
         {% elif item['item_type'] == 'name_gradient' and item['style_key'] in name_gradient_styles %}
         <div class="item-preview"><span class="name-gradient name-gradient-{{ item['style_key'] }}">Your name</span></div>
+        {% elif item['item_type'] == 'chat_banner' and item['style_key'] in chat_banner_emojis %}
+        <div class="item-preview chat-banner-preview"><span>{{ chat_banner_emojis[item['style_key']] }}</span><small>Live profiles only</small></div>
         {% else %}
         <span class="emoji" style="color: {{ item['tag_color'] if item['tag_color'] else '#a8a8a8' }}">●</span>
         {% endif %}
-        <h2{% if item['item_type'] == 'tag' %} style="color: {{ item['tag_color'] if item['tag_color'] else '#a8a8a8' }}"{% endif %}>{{ item['name'] }}</h2>
+        <h2{% if item['item_type'] == 'tag' %} class="{% if item['name'] in christmas_tag_names %}christmas-tag{% endif %}" style="color: {{ item['tag_color'] if item['tag_color'] else '#a8a8a8' }}"{% endif %}>{{ item['name'] }}</h2>
         <p>{{ item['description'] }}</p>
         <p>{% if item['is_premium'] %}Premium{% else %}{{ item['cost'] }} coins{% endif %}</p>
         <button type="button" data-item="{{ item['id'] }}" data-item-type="{{ item['item_type'] }}" {% if item['is_premium'] and not user['is_premium'] %}disabled{% endif %}>
@@ -161,20 +171,20 @@
     const grid = document.getElementById("shop-grid");
     const cards = [...grid.querySelectorAll(".item")];
     const search = document.getElementById("shop-search");
-    const category = document.getElementById("shop-category");
     const sort = document.getElementById("shop-sort");
     const ownedOnly = document.getElementById("shop-owned");
     const affordableOnly = document.getElementById("shop-affordable");
     const count = document.getElementById("shop-count");
     const hasPremium = {{ user["is_premium"]|tojson }};
     const initialOrder = new Map(cards.map((card, index) => [card, index]));
+    let activeSection = "all";
 
     function filterItems() {
       const query = search.value.trim().toLowerCase();
       const balance = Number(document.getElementById("wallet-balance").textContent);
       const visible = cards.filter((card) => {
         const matchesQuery = `${card.dataset.name} ${card.dataset.description}`.includes(query);
-        const matchesCategory = category.value === "all" || card.dataset.type === category.value;
+        const matchesCategory = activeSection === "all" || card.dataset.type === activeSection;
         const matchesOwned = !ownedOnly.checked || card.dataset.owned === "true";
         const matchesAffordable = !affordableOnly.checked ||
           card.dataset.owned === "true" ||
@@ -200,9 +210,18 @@
         empty.remove();
       }
     }
-    [search, category, sort, ownedOnly, affordableOnly].forEach((control) => {
+    [search, sort, ownedOnly, affordableOnly].forEach((control) => {
       control.addEventListener("input", filterItems);
       control.addEventListener("change", filterItems);
+    });
+    document.querySelectorAll("[data-shop-section]").forEach((button) => {
+      button.addEventListener("click", () => {
+        activeSection = button.dataset.shopSection;
+        document.querySelectorAll("[data-shop-section]").forEach((section) => {
+          section.setAttribute("aria-pressed", String(section === button));
+        });
+        filterItems();
+      });
     });
     filterItems();
 
