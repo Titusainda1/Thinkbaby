@@ -1,0 +1,152 @@
+:root {
+  color-scheme: dark;
+  --tb-background: #0B0D14;
+  --tb-surface: #121520;
+  --tb-elevated: #1A1E2E;
+  --tb-border: rgba(255, 255, 255, 0.08);
+  --tb-accent: linear-gradient(135deg, #6366F1, #8B5CF6);
+  --tb-muted: #9BA3B4;
+}
+
+body {
+  color: #F2F4FA;
+  background: var(--tb-background);
+}
+
+header, .topbar {
+  border-color: var(--tb-border);
+  background: var(--tb-surface);
+}
+
+footer, .muted, .subtitle {
+  color: var(--tb-muted);
+}
+
+.card, .auth-card, .license-card, .panel, .hero, .feature, .game, .stat, .history,
+.challenge-form, .challenge, .game-player, .game-card, .table-wrap,
+.item, .owner-tools, .profile-card, .tip-box, .customization,
+.premium-lock, .premium-colors span, .rules li, .staff-note,
+.application-card, .browser {
+  border-color: var(--tb-border);
+  border-radius: 8px;
+  background: var(--tb-surface);
+  box-shadow: none;
+}
+
+.profile-card.profile-background-aurora,
+.profile-card.profile-background-sunset,
+.profile-card.profile-background-midnight,
+.profile-card.profile-background-forest,
+.profile-card.profile-background-rose,
+.profile-card.profile-background-cosmic {
+  background-color: var(--tb-surface);
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  border-color: var(--tb-border);
+  border-radius: 6px;
+  background-color: var(--tb-elevated);
+}
+
+button {
+  border-color: var(--tb-border);
+  border-radius: 6px;
+  color: #F2F4FA;
+  background: var(--tb-elevated);
+}
+
+button.primary,
+button[type="submit"]:not(:disabled) {
+  border-color: transparent;
+  color: #fff;
+  background: var(--tb-accent);
+}
+
+button:disabled {
+  color: var(--tb-muted);
+  background: var(--tb-elevated);
+  cursor: not-allowed;
+}
+
+button:not(.primary):not(:disabled):hover {
+  background: var(--tb-elevated);
+}
+
+.channel-link:hover,
+.sidebar-link:hover,
+.presence-row:hover,
+.message-action:hover,
+.tools-button:hover,
+.tools-modal button:not(.tools-close):hover {
+  background: var(--tb-elevated);
+}
+
+.sidebar-tab {
+  border-radius: 6px;
+}
+
+.item > button,
+.game > button,
+.game-card button {
+  border-color: transparent;
+  color: #fff;
+  background: var(--tb-accent);
+}
+
+.wallet, .back, .header-links a, .site-tab, nav a, .shop-section {
+  border-color: var(--tb-border);
+  border-radius: 6px;
+}
+
+.shop-section[aria-pressed="true"],
+.header-links a[aria-current="page"],
+nav a[aria-current="page"] {
+  color: #fff;
+  background: var(--tb-accent);
+}
+
+.brand img, .mark {
+  border-radius: 8px;
+}
+
+.wallet {
+  background: var(--tb-elevated);
+}
+
+.table-wrap {
+  overflow: auto;
+}
+
+.rules li, .staff-note, .application-card, .panel {
+  background: var(--tb-surface);
+}
+
+th {
+  background: var(--tb-elevated);
+}
+
+.ui-icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .community-panel .channel-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+    overflow: visible;
+  }
+}

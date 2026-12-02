@@ -43,6 +43,7 @@
       .player-head { align-items:flex-start; }
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
   <header>
@@ -56,7 +57,7 @@
     </nav>
   </header>
   <main>
-    <h1>🕹️ Games library</h1>
+    <h1>Games library</h1>
     <p class="muted">Pick a game to play on Thinkbaby. Games are served from a separate origin in a restricted frame; some may load resources from their original game hosts.</p>
     <div class="filters">
       <label for="game-search">Search games

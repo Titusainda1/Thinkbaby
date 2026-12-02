@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -57,17 +58,18 @@
     }
     @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
   <header>
     <a href="{{ url_for('index') }}">← Thinkbaby</a>
     <div style="display:flex;align-items:center;gap:12px">
-      <a href="{{ url_for('leaderboard') }}">🏆 Leaderboard</a>
-      <a class="wallet" href="{{ url_for('shop') }}">🪙 <strong>{{ coins }}</strong></a>
+      <a href="{{ url_for('leaderboard') }}">{{ icon("chart") }} Leaderboard</a>
+      <a class="wallet" href="{{ url_for('shop') }}">{{ icon("coin") }} <strong>{{ coins }}</strong></a>
     </div>
   </header>
   <main>
-    <h1>♟️ Chess &amp; Checkers</h1>
+    <h1>Chess &amp; Checkers</h1>
     <p class="muted">Challenge another member to a turn-based game. These are simplified rules: chess has no check, castling, or en passant; checkers has no forced captures.</p>
     <form class="challenge-form" id="challenge-form">
       <label>Member

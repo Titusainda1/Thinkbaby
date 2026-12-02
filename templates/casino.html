@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -48,18 +49,19 @@
     }
     @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
   <header>
     <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <span class="wallet">🪙 <strong id="wallet-balance">{{ coins }}</strong></span>
+    <span class="wallet">{{ icon("coin") }} <strong id="wallet-balance">{{ coins }}</strong></span>
   </header>
   <main>
-    <h1>🎰 Casino</h1>
+    <h1>Casino</h1>
     <p class="muted">Play with in-app coins only. Coins have no cash value.</p>
     <div class="games">
       <section class="game">
-        <h2>🎰 Slots</h2>
+        <h2>{{ icon("dice") }} Slots</h2>
         <p class="muted">A pair returns your wager; three of a kind returns 4×. The odds favor the house.</p>
         <label>Wager in coins<input id="slots-wager" type="number" min="1" max="1000" value="5"></label>
         <div class="wager-controls" aria-label="Quick slot wagers">
@@ -73,7 +75,7 @@
         <div class="result" id="slots-result" aria-live="polite"></div>
       </section>
       <section class="game">
-        <h2>🪙 Coin flip</h2>
+        <h2>{{ icon("coin") }} Coin flip</h2>
         <p class="muted">Pick a side. A correct guess returns 1.8× your wager.</p>
         <label>Wager in coins<input id="coinflip-wager" type="number" min="1" max="1000" value="5"></label>
         <label>Side<select id="coinflip-choice"><option value="heads">Heads</option><option value="tails">Tails</option></select></label>
@@ -88,7 +90,7 @@
         <div class="result" id="coinflip-result" aria-live="polite"></div>
       </section>
       <section class="game">
-        <h2>🃏 Blackjack</h2>
+        <h2>Blackjack</h2>
         <p class="muted">Hit or stand. The dealer stands on 17. All wins, including blackjack, return 2× your wager.</p>
         <label>Wager in coins<input id="blackjack-wager" type="number" min="1" max="1000" value="5"></label>
         <div class="wager-controls" aria-label="Quick blackjack wagers">

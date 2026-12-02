@@ -6,25 +6,26 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Settings · thinkbaby</title>
   <style>
-    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f2edf8; background: #100e18; }
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f2edf8; background: #0B0D14; --panel:#121520; --raised:#1A1E2E; --line:rgba(255,255,255,.08); --accent:linear-gradient(135deg,#6366F1,#8B5CF6); }
     * { box-sizing: border-box; }
-    body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 18% 0%, #482b5b, transparent 34rem), #100e18; }
-    header { height: 70px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #ffffff20; padding:0 24px; }
+    body { min-height: 100vh; margin: 0; background: #0B0D14; }
+    header { height: 70px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding:0 24px; background:var(--panel); }
     a { color:#eee5fa; text-decoration:none; }
     .brand { display:flex; align-items:center; gap:10px; font-weight:800; }
-    .brand img { width:36px; height:36px; border-radius:14px; }
+    .brand img { width:36px; height:36px; border-radius:8px; }
     main { width:min(620px, calc(100% - 28px)); margin:34px auto; }
-    .card { border:1px solid #58476d; border-radius:26px; padding:24px; background:#211b2c; box-shadow:0 24px 65px #0006; }
+    .card { border:1px solid var(--line); border-radius:8px; padding:24px; background:var(--panel); box-shadow:0 24px 65px #0006; }
     h1 { margin:0 0 7px; } p { color:#b9aec8; font-size:13px; line-height:1.55; }
     label { display:block; margin:20px 0 8px; font-size:12px; font-weight:750; }
-    input[type=color], textarea { width:100%; border:1px solid #514565; border-radius:16px; padding:10px; background:#171321; color:#f2edf8; }
+    input[type=color], textarea { width:100%; border:1px solid var(--line); border-radius:6px; padding:10px; background:var(--raised); color:#f2edf8; }
     input[type=color] { height:48px; padding:5px; }
     textarea { min-height:90px; resize:vertical; font:inherit; }
-    button { margin-top:16px; border:0; border-radius:999px; padding:11px 16px; color:#21152c; background:linear-gradient(120deg,#f0abfc,#a78bfa); font-weight:800; cursor:pointer; }
-    .notice { margin-top:14px; border-radius:14px; padding:10px 12px; font-size:12px; }
+    button { margin-top:16px; border:0; border-radius:6px; padding:11px 16px; color:#fff; background:var(--accent); font-weight:800; cursor:pointer; }
+    .notice { margin-top:14px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:12px; }
     .success { color:#c7f9e5; background:#164333; } .error { color:#ffd0d0; background:#522b39; }
-    .back { border:1px solid #655474; border-radius:999px; padding:8px 12px; }
+    .back { border:1px solid var(--line); border-radius:6px; padding:8px 12px; }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
   <header>

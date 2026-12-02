@@ -23,9 +23,10 @@
     a { color: #c4b5fd; }
     .note { margin-top: 17px; border-top: 1px solid #283550; padding-top: 14px; color: #77849d; font-size: 11px; line-height: 1.6; }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <main>
+  <main class="auth-card">
     <img class="mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
     {% if mode == "login" %}
       <h1>Welcome back</h1>

@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -12,7 +13,6 @@
     body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0%, #244338 0, transparent 34rem), radial-gradient(ellipse at 90% 80%, #531f2c 0, transparent 35rem), #101010; }
     a { color: #e6e6e6; }
     .topbar { position:relative; isolation:isolate; display: flex; height: 68px; align-items: center; justify-content: space-between; overflow:hidden; border-bottom: 1px solid #ffffff20; padding: 0 24px; background: #111e; }
-    .topbar::before { position:absolute; z-index:0; inset:0; content:""; background:url("{{ url_for('static', filename='christmas-present.webp') }}") repeat-x center / 44px 44px; opacity:.16; mix-blend-mode:screen; pointer-events:none; }
     .topbar > * { position:relative; z-index:1; }
     .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 750; }
     .brand-mark-wrap { position:relative; display:block; width:36px; height:36px; flex:0 0 36px; }
@@ -91,6 +91,7 @@
       .tip-controls input { flex:1; font-size:16px; }
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
   <header class="topbar">
@@ -123,7 +124,7 @@
         {% endfor %}
         {% if not editable %}
         <section class="tip-box" aria-label="Tip this member">
-          <strong>💝 Send a tip</strong>
+          <strong>{{ icon("gift") }} Send a tip</strong>
           <p>Send coins to {{ profile_user["username"] }} from your balance. Tips have no cash value.</p>
           <p>Your balance: <strong id="profile-wallet">{{ viewer_coins }}</strong> coins</p>
           <form id="profile-tip-form">
@@ -164,13 +165,13 @@
             <label for="profile_song">Profile song (HTTPS audio link)</label>
             <input id="profile_song" name="profile_song" type="url" maxlength="500" value="{{ profile_user['profile_song'] }}" placeholder="https://example.com/song.mp3">
             {% else %}
-            <div class="premium-lock"><strong>🔒 Custom join message</strong><span>Set the welcome message your friends see when you come online.</span></div>
-            <div class="premium-lock"><strong>🔒 Profile song</strong><span>Add an audio link to your profile.</span></div>
+            <div class="premium-lock"><strong>{{ icon("lock") }} Custom join message</strong><span>Set the welcome message your friends see when you come online.</span></div>
+            <div class="premium-lock"><strong>{{ icon("lock") }} Profile song</strong><span>Add an audio link to your profile.</span></div>
             <a class="back" href="{{ url_for('premium') }}">Explore Premium</a>
             {% endif %}
             <div class="premium-colors{% if not is_premium %} locked{% endif %}" aria-label="Premium name color previews">
               {% for gradient_name in name_gradient_colors if gradient_name not in ('aurora', 'sunset', 'ocean', 'berry', 'galaxy', 'candy', 'ember', 'mint', 'pearl', 'christmas') %}
-              <span class="name-gradient name-gradient-{{ gradient_name }}">{{ gradient_name|replace('-', ' ')|title }}{% if not is_premium %} 🔒{% endif %}</span>
+              <span class="name-gradient name-gradient-{{ gradient_name }}">{{ gradient_name|replace('-', ' ')|title }}{% if not is_premium %} · Locked{% endif %}</span>
               {% endfor %}
             </div>
           </section>

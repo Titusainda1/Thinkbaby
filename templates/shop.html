@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -72,12 +73,13 @@
     }
     @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
     <div style="display:flex;align-items:center;gap:12px">
-      <span class="wallet">🪙 <strong id="wallet-balance">{{ coins }}</strong></span>
+      <span class="wallet">{{ icon("coin") }} <strong id="wallet-balance">{{ coins }}</strong></span>
       <a class="back" href="{{ url_for('index') }}">← Back</a>
     </div>
   </header>
@@ -93,7 +95,7 @@
     </div>
     {% if role_rank >= 5 %}
     <form class="owner-tools" id="tag-form">
-      <strong>👑 Owner tag creator</strong>
+      <strong>{{ icon("shield") }} Owner tag creator</strong>
       <input name="name" placeholder="Tag name" maxlength="30" required>
       <input name="description" placeholder="Description" maxlength="160">
       <input name="cost" type="number" min="2000" max="5000" value="2500" placeholder="Cost in coins" required>
@@ -152,7 +154,7 @@
         <p>{{ item['description'] }}</p>
         <p>{% if item['is_premium'] %}Premium{% else %}{{ item['cost'] }} coins{% endif %}</p>
         <button type="button" data-item="{{ item['id'] }}" data-item-type="{{ item['item_type'] }}" {% if item['is_premium'] and not user['is_premium'] %}disabled{% endif %}>
-          {% if item['is_premium'] and not user['is_premium'] %}🔒 Premium required{% elif item['is_owned'] %}Equip{% elif item['is_premium'] %}Unlock with Premium{% else %}Buy for {{ item['cost'] }} coins{% endif %}
+          {% if item['is_premium'] and not user['is_premium'] %}{{ icon("lock") }} Premium required{% elif item['is_owned'] %}Equip{% elif item['is_premium'] %}Unlock with Premium{% else %}Buy for {{ item['cost'] }} coins{% endif %}
         </button>
         {% if role_rank >= 5 and item['item_type'] == 'tag' %}
         <div class="tag-color-tools">

@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -31,14 +32,15 @@
     }
     @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
   <header>
     <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <a class="wallet" href="{{ url_for('shop') }}">🪙 <strong>{{ coins }}</strong></a>
+    <a class="wallet" href="{{ url_for('shop') }}">{{ icon("coin") }} <strong>{{ coins }}</strong></a>
   </header>
   <main>
-    <h1>🏆 Chess, Checkers &amp; Community Leaderboard</h1>
+    <h1>Chess, Checkers &amp; Community Leaderboard</h1>
     <p class="muted">Game wins rank first. Each rating starts at 500. Messages earn 10 XP, game wins earn 50 XP, and the next level costs 100 × your current level XP.</p>
     {% if leaderboard %}
     <div class="table-wrap">

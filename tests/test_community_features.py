@@ -1704,7 +1704,10 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Custom join message", response.data)
         self.assertIn(b"Checkout is coming soon", response.data)
-        self.assertNotIn(b"Continue to secure checkout", response.data)
+        self.assertIn(b"Continue to secure checkout", response.data)
+        self.assertIn(b"Coming Soon</button>", response.data)
+        self.assertIn(b'disabled>Continue to secure checkout', response.data)
+        self.assertNotIn(b'action="/premium/checkout"', response.data)
 
         with patch.object(thinkbaby.stripe, "api_key", "sk_test_placeholder"):
             with patch.object(
@@ -1713,6 +1716,19 @@ class CommunityFeaturesTest(unittest.TestCase):
                 configured = self.client.get("/premium/")
         self.assertIn(b"Continue to secure checkout", configured.data)
         self.assertIn(b'action="/premium/checkout"', configured.data)
+
+    def test_chat_navigation_and_browser_controls_render(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Apps &amp; Proxy", response.data)
+        self.assertIn(b"Account &amp; Admin", response.data)
+        self.assertIn(b'id="staff-search"', response.data)
+        self.assertIn(b'id="staff-role-filter"', response.data)
+
+        browser = self.client.get("/web-browser/")
+        self.assertEqual(browser.status_code, 200)
+        self.assertIn(b'id="browser-fullscreen"', browser.data)
+        self.assertIn(b"Search or enter a URL", browser.data)
 
     def test_web_browser_requires_login_and_uses_configured_wisp(self):
         anonymous = thinkbaby.app.test_client()
@@ -1728,7 +1744,7 @@ class CommunityFeaturesTest(unittest.TestCase):
             thinkbaby.app.config["SCRAMJET_WISP_URL"] = original_wisp_url
 
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b"Browser games", page.data)
+        self.assertIn(b"Web browser", page.data)
         self.assertIn(b">Games</a>", page.data)
         self.assertIn(b"wss://wisp.example/wisp/", page.data)
         self.assertIn(
