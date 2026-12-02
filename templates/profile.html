@@ -39,7 +39,7 @@
     .profile-background-rose .profile-content { background: linear-gradient(135deg,#742e48dd,#a65369dd,#5b375bdd); }
     .profile-background-cosmic .profile-content { background: linear-gradient(135deg,#11172eee,#42265dee,#1b4960ee); }
     .avatar { position: relative; display: grid; width: 94px; height: 94px; place-items: center; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
-    .avatar::after { position:absolute; z-index:2; top:-12px; right:-5px; width:34px; height:29px; content:""; transform:rotate(12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 2px 3px #0008); }
+    .avatar::after { position:absolute; z-index:2; top:-12px; left:-5px; width:34px; height:29px; content:""; transform:scaleX(-1) rotate(-12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 2px 3px #0008); }
     .avatar img { width: 100%; height: 100%; border-radius:50%; object-fit: cover; }
     h1 { margin: 13px 0 4px; font-size: 25px; letter-spacing: -.04em; }
     @keyframes gradientFlow { to { background-position: 250% center; } }
