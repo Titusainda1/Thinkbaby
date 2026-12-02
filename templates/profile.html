@@ -11,12 +11,19 @@
     * { box-sizing: border-box; }
     body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0%, #244338 0, transparent 34rem), radial-gradient(ellipse at 90% 80%, #531f2c 0, transparent 35rem), #101010; }
     a { color: #e6e6e6; }
-    .topbar { display: flex; height: 68px; align-items: center; justify-content: space-between; border-bottom: 1px solid #ffffff20; padding: 0 24px; background: #111e; }
+    .topbar { position:relative; isolation:isolate; display: flex; height: 68px; align-items: center; justify-content: space-between; overflow:hidden; border-bottom: 1px solid #ffffff20; padding: 0 24px; background: #111e; }
+    .topbar::before { position:absolute; z-index:0; inset:0; content:""; background:url("{{ url_for('static', filename='christmas-present.webp') }}") repeat-x center / 44px 44px; opacity:.16; mix-blend-mode:screen; pointer-events:none; }
+    .topbar > * { position:relative; z-index:1; }
     .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 750; }
-    .brand img { width: 36px; height: 36px; border: 1px solid #777; border-radius: 11px; object-fit: cover; }
+    .brand-mark-wrap { position:relative; display:block; width:36px; height:36px; flex:0 0 36px; }
+    .brand-mark-wrap img { width: 36px; height: 36px; border: 1px solid #777; border-radius: 11px; object-fit: cover; }
+    .brand-mark-wrap::after { position:absolute; z-index:2; top:-8px; right:-6px; width:29px; height:24px; content:""; transform:rotate(12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 1px 3px #000b); pointer-events:none; }
     .back { border: 1px solid #494949; border-radius: 9px; padding: 8px 11px; text-decoration: none; font-size: 12px; }
     main { width: min(680px, calc(100% - 28px)); margin: 34px auto; }
-    .profile-card { overflow: hidden; border: 1px solid #3c3c3c; border-radius: 18px; background: #1a1a1a; box-shadow: 0 24px 70px #0007; }
+    .profile-card { position:relative; overflow: hidden; border: 1px solid #3c3c3c; border-radius: 18px; background: #1a1a1a; box-shadow: 0 24px 70px #0007; }
+    .profile-card::before, .profile-card::after { position:absolute; z-index:3; top:0; width:82px; height:34px; content:""; background:linear-gradient(180deg,#f3fcff 0%,#d1eff9 45%,#88b8c5cc 78%,transparent 100%); clip-path:polygon(0 0,100% 0,100% 25%,89% 25%,85% 82%,81% 25%,67% 25%,63% 65%,59% 25%,44% 25%,40% 100%,36% 25%,22% 25%,18% 74%,14% 25%,0 25%); filter:drop-shadow(0 2px 3px #07131a); pointer-events:none; }
+    .profile-card::before { left:0; }
+    .profile-card::after { right:0; transform:scaleX(-1); }
     .profile-card.profile-background-aurora { background: linear-gradient(140deg,#163d51,#382b55,#17443e); }
     .profile-card.profile-background-sunset { background: linear-gradient(140deg,#623047,#8e5637,#49345f); }
     .profile-card.profile-background-midnight { background: linear-gradient(140deg,#111827,#292447,#132832); }
@@ -32,7 +39,7 @@
     .profile-background-rose .profile-content { background: linear-gradient(135deg,#742e48dd,#a65369dd,#5b375bdd); }
     .profile-background-cosmic .profile-content { background: linear-gradient(135deg,#11172eee,#42265dee,#1b4960ee); }
     .avatar { position: relative; display: grid; width: 94px; height: 94px; place-items: center; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
-    .avatar::after { position:absolute; z-index:2; top:-10px; right:0; width:27px; height:23px; content:""; transform:rotate(15deg); background:radial-gradient(circle at 80% 16%,#fff 0 3px,transparent 4px),linear-gradient(145deg,transparent 0 31%,#dc2626 33% 66%,#f8fafc 68% 83%,transparent 85%); filter:drop-shadow(0 2px 3px #0008); }
+    .avatar::after { position:absolute; z-index:2; top:-12px; right:-5px; width:34px; height:29px; content:""; transform:rotate(12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 2px 3px #0008); }
     .avatar img { width: 100%; height: 100%; border-radius:50%; object-fit: cover; }
     h1 { margin: 13px 0 4px; font-size: 25px; letter-spacing: -.04em; }
     @keyframes gradientFlow { to { background-position: 250% center; } }
@@ -86,7 +93,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}">
-      <img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+      <span class="brand-mark-wrap"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt=""></span>
       <span>thinkbaby</span>
     </a>
     <a class="back" href="{{ url_for('index') }}">← Back to channels</a>

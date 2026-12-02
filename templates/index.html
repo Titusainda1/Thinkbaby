@@ -26,9 +26,13 @@
     button, input { font: inherit; }
     button { cursor: pointer; }
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid var(--accent-strong); outline-offset:2px; }
-    .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; gap:16px; padding: 0 28px; border-bottom: 1px solid #ffffff12; background: #101010e8; }
+    .topbar { position:relative; isolation:isolate; height: 72px; display: flex; align-items: center; justify-content: space-between; gap:16px; overflow:hidden; padding: 0 28px; border-bottom: 1px solid #ffffff12; background: #101010e8; }
+    .topbar::before { position:absolute; z-index:0; inset:0; content:""; background:url("{{ url_for('static', filename='christmas-present.webp') }}") repeat-x center / 44px 44px; opacity:.16; mix-blend-mode:screen; pointer-events:none; }
+    .topbar > * { position:relative; z-index:1; }
     .brand { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+    .brand-mark-wrap { position:relative; display:block; width:38px; height:38px; flex:0 0 38px; }
     .brand-mark { width: 38px; height: 38px; object-fit: cover; border: 1px solid #777; border-radius: 12px; }
+    .brand-mark-wrap::after { position:absolute; z-index:2; top:-8px; right:-6px; width:29px; height:24px; content:""; transform:rotate(12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 1px 3px #000b); pointer-events:none; }
     .brand-name { font-size: 19px; font-weight: 750; letter-spacing: -.04em; }
     .brand-caption { margin-top: 2px; color: var(--muted); font-size: 11px; }
     .account { display: flex; align-items: center; gap: 13px; }
@@ -36,8 +40,8 @@
     .site-tab { border:1px solid var(--line); border-radius:999px; padding:8px 11px; color:#d5c9e2; background:#ffffff08; text-decoration:none; font-size:11px; font-weight:700; white-space:nowrap; }
     .site-tab:hover, .site-tab[aria-current="page"] { color:#fff; border-color:#a78bc5; background:#704a9238; }
     .site-tab-count { display:inline-grid; min-width:17px; height:17px; place-items:center; margin-left:4px; border-radius:999px; padding:0 4px; color:#171321; background:#f0abfc; font-size:9px; }
-    .identity { text-align: right; line-height: 1.25; }
-    .identity strong { display: block; font-size: 13px; }
+    .identity { text-align: left; line-height: 1.25; }
+    .identity strong { display: block; max-width:140px; overflow:hidden; font-size: 13px; text-overflow:ellipsis; white-space:nowrap; }
     .identity span { color: var(--muted); font-size: 11px; }
     @keyframes gradientFlow { to { background-position: 250% center; } }
     .name-gradient { color:transparent !important; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; filter:drop-shadow(0 0 5px #e879f988); }
@@ -61,7 +65,9 @@
     .chat-input:focus, .staff-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #ffffff20; }
     .primary { border: 0; border-radius: 10px; padding: 10px 15px; color: #111; background: linear-gradient(135deg, #f4f4f4, #a8a8a8); font-size: 12px; font-weight: 750; }
     .primary:hover { filter: brightness(1.07); }
-    .chat-panel { position: relative; }
+    .chat-panel { position: relative; isolation:isolate; }
+    .chat-panel::before { position:absolute; z-index:0; inset:68px 0 72px; content:""; background:url("{{ url_for('static', filename='christmas-tree.gif') }}") repeat center / 54px auto; opacity:.12; mix-blend-mode:screen; pointer-events:none; }
+    .chat-panel > * { position:relative; z-index:1; }
     .chat-feed { display: flex; flex: 1; flex-direction: column; gap: 15px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 20px 18px; }
     .welcome { margin: auto 0; padding: 22px 12px; color: var(--muted); text-align: center; }
     .welcome-mark { display: grid; width: 48px; height: 48px; place-items: center; margin: 0 auto 13px; border: 1px solid #ffffff35; border-radius: 16px; color: #e5e5e5; background: #ffffff14; font-size: 22px; }
@@ -70,14 +76,17 @@
     .message { display: flex; align-items: flex-start; gap: 11px; }
     .avatar, .presence-avatar { position:relative; }
     .avatar { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 2px solid #594d6e; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
-    .avatar::after, .presence-avatar::after, .account-avatar-wrap::after { position:absolute; z-index:2; top:-7px; right:-4px; width:19px; height:17px; content:""; transform:rotate(15deg); background:radial-gradient(circle at 80% 16%,#fff 0 2px,transparent 2.7px),linear-gradient(145deg,transparent 0 31%,#dc2626 33% 66%,#f8fafc 68% 83%,transparent 85%); filter:drop-shadow(0 1px 3px #000b); pointer-events:none; }
+    .avatar::after, .presence-avatar::after, .account-avatar-wrap::after { position:absolute; z-index:2; top:-11px; right:-6px; width:29px; height:24px; content:""; transform:rotate(12deg); background:url("{{ url_for('static', filename='christmas-hat.webp') }}") center / contain no-repeat; filter:drop-shadow(0 1px 3px #000b); pointer-events:none; }
     .avatar img, .presence-avatar img { width: 100%; height: 100%; border-radius:50%; object-fit: cover; }
     .account-avatar-wrap { position:relative; display:block; width:38px; height:38px; }
     .account-avatar { display:block; width:38px; height:38px; border:1px solid #777; border-radius:50%; object-fit:cover; }
     .account-avatar[aria-hidden="true"] { display:grid; place-items:center; color:#111; background:#d1d1d1; font-weight:800; }
     .tools-button { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #ffffff25; border-radius: 10px; color: #ddd; background: #ffffff0a; font-size: 17px; }
     .tools-button:hover { border-color: #888; background: #ffffff12; }
-    .people-panel { min-width: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 17px; padding: 12px 8px; background: linear-gradient(155deg, #1c1c1c, #151515 68%); }
+    .people-panel { position:relative; isolation:isolate; min-width: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 17px; padding: 12px 8px; background: linear-gradient(155deg, #1c1c1c, #151515 68%); }
+    .people-panel::before { position:absolute; z-index:0; inset:0; content:""; background-image:radial-gradient(circle,#fff 0 1px,transparent 1.8px),radial-gradient(circle,#d9f4ff 0 1px,transparent 1.8px); background-size:37px 54px,61px 79px; background-position:0 0,17px 22px; opacity:.35; animation:presenceSnow 10s linear infinite; pointer-events:none; }
+    .people-panel > * { position:relative; z-index:1; }
+    @keyframes presenceSnow { to { transform:translateY(75px); } }
     .people-heading { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 10px; color: #777; font-size: 9px; font-weight: 850; letter-spacing: .12em; }
     .presence-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 9px; align-items: center; gap: 8px; border-radius: 10px; padding: 7px 8px; text-decoration: none; }
     .presence-row:hover { background: #ffffff0b; }
@@ -216,7 +225,7 @@
       .topbar { min-height:64px; padding:8px 10px; }
       .site-tabs { gap:5px; }
       .site-tab { padding:7px 9px; font-size:10px; }
-      .identity { display: none; }
+      .identity strong { max-width:72px; font-size:11px; }
       .layout { height: auto; }
       .account-avatar { width: 32px; height: 32px; }
       .announcement { padding: 0 12px; }
@@ -232,6 +241,7 @@
     }
     @media (max-width:380px) {
       .brand { gap:7px; }
+      .brand-mark-wrap { width:32px; height:32px; flex-basis:32px; }
       .brand-mark { width:32px; height:32px; border-radius:9px; }
       .brand-name { font-size:16px; }
       .brand-caption { display:none !important; }
@@ -248,7 +258,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/">
-      <img class="brand-mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt=""></span>
       <span class="brand-name">thinkbaby</span>
     </a>
     <div class="account">
@@ -263,9 +273,6 @@
       </a>
       <div class="identity">
         <strong{% if name_gradient %} class="name-gradient name-gradient-{{ name_gradient }}"{% endif %}>{{ user["username"] }}</strong>
-        {% if user["is_premium"] %}<span class="premium-badge">✦ Premium</span>{% endif %}
-        <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
-        {% if user["custom_tag"] %}<span class="role-pill" style="border-color: {{ user['custom_tag_color'] }}; color: {{ user['custom_tag_color'] }}">{{ user["custom_tag"] }}</span>{% endif %}
       </div>
       <a class="wallet-pill" href="{{ url_for('shop') }}" title="Coin balance">
         <span aria-hidden="true">🪙</span><span id="wallet-balance">{{ coins }}</span>
