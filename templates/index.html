@@ -90,7 +90,7 @@
     @keyframes presenceSnow { to { transform:translateY(75px); } }
     .people-heading { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 10px; color: #777; font-size: 9px; font-weight: 850; letter-spacing: .12em; }
     .presence-row { position:relative; isolation:isolate; display: grid; grid-template-columns: 38px minmax(0, 1fr) 9px; align-items: center; gap: 8px; border-radius: 8px; padding: 7px 8px; text-decoration: none; }
-    .presence-banner { position:absolute; z-index:0; inset:0; display:flex; align-items:center; justify-content:flex-end; overflow:hidden; padding-right:21px; font-size:32px; opacity:.2; pointer-events:none; }
+    .presence-banner { position:absolute; z-index:0; inset:0; display:flex; align-items:center; justify-content:flex-end; overflow:hidden; border-radius:8px; padding-right:21px; font-size:32px; pointer-events:none; }
     .presence-row > :not(.presence-banner) { position:relative; z-index:1; }
     .presence-row:hover { background: #ffffff0b; }
     .presence-avatar { position: relative; display: grid; width: 38px; height: 38px; place-items: center; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
@@ -191,7 +191,9 @@
     .channel-list { display: grid; gap: 4px; margin-top: -9px; }
     .channel-link, .sidebar-link { display:flex; align-items:center; gap:10px; border-radius:6px; padding:9px 10px; color:#c9c0d7; text-decoration:none; font-size:12px; }
     .channel-link:hover, .sidebar-link:hover { color: #fff; background: #ffffff0c; }
-    .channel-link[aria-current="page"] { color:#fff; background:var(--primary-gradient); font-weight:800; }
+    .channel-link[aria-current="page"] { border:1px solid rgba(245,158,11,.35); color:#ffe3b0; background:rgba(245,158,11,.12); box-shadow:0 0 16px rgba(245,158,11,.12); font-weight:800; }
+    iconify-icon { display:inline-block; width:17px; height:17px; flex:0 0 17px; vertical-align:middle; }
+    .sidebar-link iconify-icon, .channel-link iconify-icon { filter:drop-shadow(0 0 5px #8b5cf655); }
     .channel-hash { display:grid; width:18px; place-items:center; color:#858da2; }
     .sidebar-section { border-bottom:1px solid var(--line); padding-bottom:7px; }
     .sidebar-section > summary { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 4px; color:#8f98ab; cursor:pointer; font-size:9px; font-weight:850; letter-spacing:.11em; list-style:none; text-transform:uppercase; }
@@ -276,8 +278,14 @@
     }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
+  <script defer src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
 </head>
 <body>
+  <script>
+    if (localStorage.getItem("thinkbaby_reduce_motion") === "true") {
+      document.body.classList.add("reduce-motion");
+    }
+  </script>
   <header class="topbar">
     <a class="brand" href="/">
       <span class="brand-mark-wrap"><img class="brand-mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt=""></span>
@@ -375,7 +383,7 @@
         <nav class="channel-list" aria-label="Text channels">
           {% for item in channels %}
           <a class="channel-link" href="{{ url_for('index', channel=item['slug']) }}" {% if item["id"] == channel["id"] %}aria-current="page"{% endif %}>
-            <span class="channel-hash">{% if item["is_owner_only"] %}{{ icon("shield") }}{% elif item["is_staff"] %}{{ icon("settings") }}{% elif item["read_only"] %}{{ icon("book") }}{% else %}{{ icon("hash") }}{% endif %}</span><span>{{ item["name"] }}</span>
+            <span class="channel-hash">{% if item["slug"] == "general" %}<iconify-icon icon="fluent-emoji:fire" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "updates" %}<iconify-icon icon="fluent-emoji:megaphone" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "ideas" %}<iconify-icon icon="fluent-emoji:light-bulb" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "links" %}<iconify-icon icon="fluent-emoji:link" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "rules" %}<iconify-icon icon="fluent-emoji:scroll" aria-hidden="true"></iconify-icon>{% elif item["is_owner_only"] %}{{ icon("shield") }}{% elif item["is_staff"] %}{{ icon("settings") }}{% elif item["read_only"] %}{{ icon("book") }}{% else %}{{ icon("hash") }}{% endif %}</span><span>{{ item["name"] }}</span>
           </a>
           {% endfor %}
         </nav>
@@ -405,20 +413,20 @@
       <details class="sidebar-section">
         <summary>Apps &amp; Proxy</summary>
         <nav class="sidebar-section-content sidebar-links" aria-label="Apps and proxy">
-          <a class="sidebar-link" href="{{ url_for('web_browser') }}">{{ icon("globe") }}<span>Web browser</span></a>
-          <a class="sidebar-link" href="{{ url_for('browser_games') }}">{{ icon("gamepad") }}<span>Games library</span></a>
-          <a class="sidebar-link" href="{{ url_for('games') }}">{{ icon("grid") }}<span>Chess &amp; Checkers</span></a>
-          <a class="sidebar-link" href="{{ url_for('casino') }}">{{ icon("dice") }}<span>Casino</span></a>
+          <a class="sidebar-link" href="{{ url_for('web_browser') }}"><iconify-icon icon="solar:earth-bold-duotone" aria-hidden="true"></iconify-icon><span>Web browser</span></a>
+          <a class="sidebar-link" href="{{ url_for('browser_games') }}"><iconify-icon icon="solar:gameboy-bold-duotone" aria-hidden="true"></iconify-icon><span>Games library</span></a>
+          <a class="sidebar-link" href="{{ url_for('games') }}"><iconify-icon icon="fluent-emoji:chess-pawn" aria-hidden="true"></iconify-icon><span>Chess &amp; Checkers</span></a>
+          <a class="sidebar-link" href="{{ url_for('casino') }}"><iconify-icon icon="fluent-emoji:slot-machine" aria-hidden="true"></iconify-icon><span>Casino</span></a>
         </nav>
       </details>
       <details class="sidebar-section">
         <summary>Account &amp; Admin</summary>
         <nav class="sidebar-section-content sidebar-links" aria-label="Account and admin">
-          <a class="sidebar-link" href="{{ url_for('shop') }}">{{ icon("shop") }}<span>Shop</span></a>
-          <a class="sidebar-link" href="{{ url_for('leaderboard') }}">{{ icon("chart") }}<span>Leaderboard</span></a>
-          <a class="sidebar-link" href="{{ url_for('profile') }}">{{ icon("user") }}<span>Profile customization</span></a>
-          <a class="sidebar-link" href="{{ url_for('settings') }}">{{ icon("settings") }}<span>Settings</span></a>
-          <a class="sidebar-link" href="{{ url_for('moderation_rules') }}">{{ icon("book") }}<span>Moderation rules</span></a>
+          <a class="sidebar-link" href="{{ url_for('shop') }}"><iconify-icon icon="solar:cart-large-4-bold-duotone" aria-hidden="true"></iconify-icon><span>Shop</span></a>
+          <a class="sidebar-link" href="{{ url_for('leaderboard') }}"><iconify-icon icon="solar:chart-square-bold-duotone" aria-hidden="true"></iconify-icon><span>Leaderboard</span></a>
+          <a class="sidebar-link" href="{{ url_for('profile') }}"><iconify-icon icon="solar:user-bold-duotone" aria-hidden="true"></iconify-icon><span>Profile customization</span></a>
+          <a class="sidebar-link" href="{{ url_for('settings') }}"><iconify-icon icon="solar:settings-bold-duotone" aria-hidden="true"></iconify-icon><span>Settings</span></a>
+          <a class="sidebar-link" href="{{ url_for('moderation_rules') }}"><iconify-icon icon="fluent-emoji:scroll" aria-hidden="true"></iconify-icon><span>Moderation rules</span></a>
           <a class="sidebar-link" href="{{ url_for('staff_applications') }}">{{ icon("clipboard") }}<span>Staff applications</span>{% if pending_application_count %}<span class="site-tab-count">{{ pending_application_count }}</span>{% endif %}</a>
           <a class="sidebar-link" href="{{ url_for('premium') }}">{{ icon("sparkles") }}<span>Premium</span></a>
         </nav>
@@ -547,6 +555,7 @@
     const nameGradientStyles = {{ name_gradient_styles|tojson }};
     const christmasTagNames = {{ christmas_tag_names|list|tojson }};
     const chatBannerEmojis = {{ chat_banner_emojis|tojson }};
+    const chatBannerStyles = {{ chat_banner_styles|tojson }};
     let audioConsentStored = {{ audio_consent_stored|tojson }};
     const mentionUsernames = {{ mention_usernames|tojson }};
     const soundboardSounds = {{ soundboard_sounds|tojson }};
@@ -1576,12 +1585,20 @@
         const row = document.createElement("a");
         row.className = `presence-row ${member.online ? "online" : "offline"}`;
         row.href = `/members/${encodeURIComponent(member.username)}`;
-        const bannerEmoji = chatBannerEmojis[member.chat_banner];
-        if (bannerEmoji) {
+        const hasBanner = chatBannerStyles.includes(member.chat_banner);
+        if (hasBanner) row.classList.add(`chat-banner-${member.chat_banner}`);
+        if (hasBanner) {
           const banner = document.createElement("span");
-          banner.className = "presence-banner";
+          banner.className = `presence-banner chat-banner-${member.chat_banner}`;
           banner.setAttribute("aria-hidden", "true");
-          banner.textContent = bannerEmoji;
+          if (member.chat_banner.startsWith("flag-")) {
+            const flag = document.createElement("iconify-icon");
+            flag.setAttribute("icon", `circle-flags:${member.chat_banner.slice(5)}`);
+            flag.setAttribute("aria-hidden", "true");
+            banner.append(flag);
+          } else if (chatBannerEmojis[member.chat_banner]) {
+            banner.textContent = chatBannerEmojis[member.chat_banner];
+          }
           row.append(banner);
         }
         const avatar = document.createElement("span");

@@ -24,10 +24,19 @@
     .notice { margin-top:14px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:12px; }
     .success { color:#c7f9e5; background:#164333; } .error { color:#ffd0d0; background:#522b39; }
     .back { border:1px solid var(--line); border-radius:6px; padding:8px 12px; }
+    .setting-toggle { display:flex; align-items:center; gap:10px; margin:22px 0 8px; border:1px solid var(--line); border-radius:8px; padding:13px; background:var(--raised); }
+    .setting-toggle input { width:18px; height:18px; margin:0; accent-color:#8b5cf6; }
+    .setting-toggle span { display:grid; gap:3px; }
+    .setting-toggle small { color:#b9aec8; font-size:11px; font-weight:400; }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
+  <script>
+    if (localStorage.getItem("thinkbaby_reduce_motion") === "true") {
+      document.body.classList.add("reduce-motion");
+    }
+  </script>
   <header>
     <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
     <a class="back" href="{{ url_for('index') }}">Back to chat</a>
@@ -45,9 +54,21 @@
         <input id="theme-color" type="color" name="theme_color" value="{{ user['theme_color'] }}">
         <button type="submit">Save settings</button>
       </form>
-        <p>Customize your profile, font, and Premium join message from <a href="{{ url_for('profile') }}">Profile customization</a>.</p>
+      <label class="setting-toggle" for="reduce-motion">
+        <input id="reduce-motion" type="checkbox">
+        <span><strong>Reduce Motion (Static Banners)</strong><small>Disable animated banners and transitions on this device.</small></span>
+      </label>
+      <p>Customize your profile, font, and Premium join message from <a href="{{ url_for('profile') }}">Profile customization</a>.</p>
     </section>
   </main>
+  <script>
+    const reduceMotionToggle = document.getElementById("reduce-motion");
+    reduceMotionToggle.checked = localStorage.getItem("thinkbaby_reduce_motion") === "true";
+    reduceMotionToggle.addEventListener("change", () => {
+      localStorage.setItem("thinkbaby_reduce_motion", String(reduceMotionToggle.checked));
+      document.body.classList.toggle("reduce-motion", reduceMotionToggle.checked);
+    });
+  </script>
   <footer style="padding:18px;text-align:center;font-size:12px"><a href="{{ url_for('licenses') }}">Licenses, warranty, and source code</a></footer>
 </body>
 </html>

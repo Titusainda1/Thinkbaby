@@ -30,6 +30,7 @@
     .game-card { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; min-height:58px; border:1px solid #594d6e; border-radius:12px; padding:8px 12px; background:linear-gradient(145deg,#282037,#171321); }
     .game-title { overflow-wrap:anywhere; font-weight:700; }
     .game-category { color:#b7aec8; font-size:12px; text-transform:capitalize; }
+    .game-unavailable { grid-column:1/-1; color:#e7b6b6; font-size:12px; }
     .game-card button { min-width:82px; min-height:36px; padding:5px 10px; }
     .header-links, .site-tab { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .header-links a, .site-tab { border:1px solid #514565; border-radius:999px; padding:8px 12px; color:#e7def1; background:#ffffff08; }
@@ -58,7 +59,8 @@
   </header>
   <main>
     <h1>Games library</h1>
-    <p class="muted">Pick a game to play on Thinkbaby. Games are served from a separate origin in a restricted frame; some may load resources from their original game hosts.</p>
+    <p class="muted">Games that allow direct embedding play here in Thinkbaby. Sources that are unavailable or restrict embedding remain listed but disabled.</p>
+    <p class="muted">Games powered by <a href="https://gn-math.net" target="_blank" rel="noopener noreferrer">GN-Math</a>.</p>
     <div class="filters">
       <label for="game-search">Search games
         <input id="game-search" type="search" placeholder="Search by game name" autocomplete="off">
@@ -79,7 +81,7 @@
         class="game-frame"
         id="game-frame"
         title="Selected game"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock allow-presentation"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-presentation"
         allow="fullscreen; gamepad"
       ></iframe>
     </section>
@@ -91,7 +93,6 @@
   </footer>
   <script>
     const catalogUrl = {{ url_for('game_library_catalog')|tojson }};
-    const gameLibraryBaseUrl = {{ game_library_base_url|tojson }};
     const searchInput = document.getElementById("game-search");
     const categorySelect = document.getElementById("game-category");
     const libraryStatus = document.getElementById("library-status");
@@ -125,15 +126,27 @@
         category.textContent = game.category;
         const play = document.createElement("button");
         play.type = "button";
-        play.textContent = "Play";
-        play.setAttribute("aria-label", `Play ${game.title}`);
+        play.textContent = game.embeddable ? "Play" : "Unavailable";
+        play.disabled = !game.embeddable;
+        play.setAttribute(
+          "aria-label",
+          game.embeddable ? `Play ${game.title}` : `${game.title}: ${game.unavailable_reason}`
+        );
+        if (!game.embeddable) play.title = game.unavailable_reason;
         play.addEventListener("click", () => {
+          if (!game.embeddable || typeof game.src !== "string") return;
           selectedGameTitle.textContent = game.title;
-          gameFrame.src = `${gameLibraryBaseUrl}${encodeURIComponent(game.id)}.html`;
+          gameFrame.src = game.src;
           gamePlayer.hidden = false;
           gamePlayer.scrollIntoView({ behavior: "smooth", block: "start" });
         });
         card.append(title, category, play);
+        if (!game.embeddable) {
+          const unavailable = document.createElement("small");
+          unavailable.className = "game-unavailable";
+          unavailable.textContent = game.unavailable_reason;
+          card.append(unavailable);
+        }
         gameList.append(card);
       }
       libraryStatus.textContent = matches.length

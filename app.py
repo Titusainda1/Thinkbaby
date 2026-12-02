@@ -9,6 +9,7 @@ import shutil
 import socket
 import sqlite3
 import stripe
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -53,10 +54,6 @@ app.config.update(
     SCRAMJET_WISP_URL=os.environ.get(
         "SCRAMJET_WISP_URL", "wss://wisp.terbiumon.top/wisp/"
     ).strip(),
-    GAME_LIBRARY_BASE_URL=os.environ.get(
-        "GAME_LIBRARY_BASE_URL",
-        "https://titusainda1.github.io/Thinkbaby/",
-    ).strip(),
     UPLOAD_FOLDER=os.environ.get(
         "THINKBABY_UPLOAD_FOLDER",
         os.path.join(os.path.dirname(os.path.abspath(database_path)), "uploads"),
@@ -96,6 +93,28 @@ MAX_REDIRECTS = 5
 MAX_MESSAGE_LENGTH = 1000
 LOGIN_WINDOW_SECONDS = 15 * 60
 MAX_LOGIN_ATTEMPTS = 10
+GN_MATH_CATALOG_URL = "https://gn-math.net/javascript/app.js?v=20260919d"
+GN_MATH_CATALOG_CACHE_SECONDS = 15 * 60
+GN_MATH_FRAME_HOSTS = (
+    "atarisalon.com",
+    "bitent.com",
+    "html5.gamemonetize.games",
+    "pacman.game",
+    "the-pizza-editionfree.github.io",
+    "www.bubbleshooter.com",
+    "www.rekoroyun.com",
+    "www.twoplayergames.org",
+    "77pen.github.io",
+)
+GN_MATH_BLOCKED_HOST_REASONS = {
+    "html5.gamemonetize.co": "The source denied direct access during verification.",
+    "retrogamesonline.io": "The source is currently unavailable.",
+    "tylerpalko.github.io": "The source is currently unavailable.",
+    "www.crazygames.com": "The source host restricts iframe embedding.",
+    "www.retrogames.cc": "The source could not be verified for direct embedding.",
+}
+_gn_math_catalog_cache = {"expires_at": 0.0, "games": None}
+_gn_math_catalog_lock = threading.Lock()
 OWNER_USERNAMES = ("Titus", "TungTung")
 ROLE_RANK = {
     "Member": 1,
@@ -261,7 +280,7 @@ def country_flag_emoji(country_code):
 
 CHAT_BANNER_ITEMS = {
     f"flag-{code.lower()}": (
-        f"{country_flag_emoji(code)} {code} Flag",
+        f"{code} Flag",
         country_flag_emoji(code),
     )
     for code in CHAT_BANNER_FLAG_CODES
@@ -269,6 +288,15 @@ CHAT_BANNER_ITEMS = {
 CHAT_BANNER_ITEMS.update({
     "christmas-presents": ("Christmas Presents", "🎁"),
     "christmas-tree": ("Christmas Tree", "🎄"),
+    "banner-bikini-bubbles": ("Bikini Bottom Bubbles", ""),
+    "banner-jellyfish-fields": ("Jellyfish Fields", ""),
+    "banner-pineapple-gold": ("Golden Pineapple", ""),
+    "banner-mountain-town": ("Quiet Mountain Town", ""),
+    "banner-bus-stop": ("Winter Bus Stop", ""),
+    "banner-orange-parka": ("Frosty Orange Parka", ""),
+    "banner-christmas-aurora": ("North Pole Aurora", ""),
+    "banner-festive-lights": ("Twinkling Holiday Lights", ""),
+    "banner-candy-cane": ("Peppermint Shimmer", ""),
 })
 CHAT_BANNER_STYLES = frozenset(CHAT_BANNER_ITEMS)
 PROFILE_FONT_STYLES = {
@@ -1257,14 +1285,12 @@ def add_security_headers(response):
             connect_sources += f" data: {wisp_origin}"
             script_sources += " 'wasm-unsafe-eval'"
     if request.endpoint == "browser_games":
-        try:
-            _, game_library_origin = parse_game_library_base_url(
-                app.config["GAME_LIBRARY_BASE_URL"]
-            )
-        except ValueError:
-            pass
-        else:
-            frame_sources += f" {game_library_origin}"
+        frame_sources += " " + " ".join(
+            f"https://{host}" for host in GN_MATH_FRAME_HOSTS
+        )
+    if request.endpoint in {"index", "shop"}:
+        script_sources += " https://code.iconify.design"
+        connect_sources += " https://api.iconify.design"
     response.headers.setdefault(
         "Content-Security-Policy",
         f"default-src 'self'; script-src {script_sources}; "
@@ -1312,35 +1338,112 @@ def parse_wisp_endpoint(value):
     return value, f"wss://{parsed.netloc}"
 
 
-def parse_game_library_base_url(value):
+def _validated_gn_math_source(source):
+    if not isinstance(source, str) or not source or len(source) > 2048:
+        return None, "GN-Math does not provide a direct game URL."
     try:
-        parsed = urlsplit(value)
+        parsed = urlsplit(source)
         port = parsed.port
-    except ValueError as exc:
-        raise ValueError("GAME_LIBRARY_BASE_URL must be a valid HTTPS URL.") from exc
-
-    local_http = parsed.scheme == "http" and parsed.hostname in {
-        "localhost",
-        "127.0.0.1",
-        "::1",
-    }
+    except ValueError:
+        return None, "This source URL is invalid."
     if (
-        (parsed.scheme != "https" and not local_http)
+        parsed.scheme != "https"
         or not parsed.hostname
         or parsed.username is not None
         or parsed.password is not None
-        or (parsed.scheme == "https" and port not in {None, 443})
+        or port not in {None, 443}
         or not parsed.path.startswith("/")
-        or not parsed.path.endswith("/")
-        or parsed.query
         or parsed.fragment
     ):
-        raise ValueError(
-            "GAME_LIBRARY_BASE_URL must use HTTPS and end with a slash, "
-            "without credentials, query parameters, or a fragment."
-        )
+        return None, "This source URL is not eligible for direct embedding."
 
-    return value, f"{parsed.scheme}://{parsed.netloc}"
+    host = parsed.hostname.lower()
+    if host in GN_MATH_BLOCKED_HOST_REASONS:
+        return None, GN_MATH_BLOCKED_HOST_REASONS[host]
+    if host not in GN_MATH_FRAME_HOSTS:
+        return None, "This source has not been verified for direct embedding."
+    return source, ""
+
+
+def _normalize_gn_math_catalog(source):
+    if not isinstance(source, str) or len(source.encode("utf-8")) > MAX_RESPONSE_BYTES:
+        raise ValueError("The GN-Math catalog response is invalid.")
+    marker = re.search(r"\bconst\s+GAME_DATA\s*=\s*", source)
+    if marker is None:
+        raise ValueError("The GN-Math catalog format is invalid.")
+
+    payload = source[marker.end():].lstrip()
+    try:
+        entries, _ = json.JSONDecoder().raw_decode(payload)
+    except json.JSONDecodeError as exc:
+        raise ValueError("The GN-Math catalog format is invalid.") from exc
+    if not isinstance(entries, list) or len(entries) > 5000:
+        raise ValueError("The GN-Math catalog has an invalid entry list.")
+
+    games = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        title = entry.get("name")
+        category = entry.get("categoryName") or entry.get("category")
+        if not isinstance(title, str) or not title.strip():
+            continue
+        if not isinstance(category, str) or not category.strip():
+            category = "Other"
+        game_url, unavailable_reason = _validated_gn_math_source(entry.get("src"))
+        games.append(
+            {
+                "title": title.strip()[:160],
+                "category": category.strip()[:80],
+                "src": game_url,
+                "embeddable": game_url is not None,
+                "unavailable_reason": unavailable_reason,
+            }
+        )
+    return games
+
+
+def get_gn_math_catalog():
+    with _gn_math_catalog_lock:
+        now = time.monotonic()
+        if (
+            _gn_math_catalog_cache["games"] is not None
+            and now < _gn_math_catalog_cache["expires_at"]
+        ):
+            return _gn_math_catalog_cache["games"]
+
+        response = requests.get(
+            GN_MATH_CATALOG_URL,
+            headers={"Accept": "application/javascript"},
+            timeout=(5, 15),
+            allow_redirects=False,
+            stream=True,
+        )
+        try:
+            response.raise_for_status()
+            if response.is_redirect:
+                raise requests.RequestException(
+                    "The GN-Math catalog endpoint returned a redirect."
+                )
+            chunks = []
+            total_bytes = 0
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if not chunk:
+                    continue
+                total_bytes += len(chunk)
+                if total_bytes > MAX_RESPONSE_BYTES:
+                    raise ValueError("The GN-Math catalog response is too large.")
+                chunks.append(chunk)
+            source = b"".join(chunks).decode("utf-8-sig", errors="replace")
+        finally:
+            response.close()
+
+        games = _normalize_gn_math_catalog(source)
+        _gn_math_catalog_cache["games"] = games
+        _gn_math_catalog_cache["expires_at"] = (
+            time.monotonic() + GN_MATH_CATALOG_CACHE_SECONDS
+        )
+        return games
 
 
 def staff_required(minimum_role):
@@ -1775,6 +1878,7 @@ def index():
         chat_banner_emojis={
             key: value[1] for key, value in CHAT_BANNER_ITEMS.items()
         },
+        chat_banner_styles=sorted(CHAT_BANNER_STYLES),
         audio_consent_stored=bool(g.user["audio_consent_at"]),
         channels=text_channels,
         dm_channels=dm_channels,
@@ -1820,7 +1924,7 @@ def save_profile_image(upload, prefix):
 @login_required
 def shop():
     database = get_db()
-    items = database.execute(
+    rows = database.execute(
         """
         SELECT shop_items.id, shop_items.name, shop_items.emoji,
                shop_items.description, shop_items.tag_color, shop_items.cost,
@@ -1838,6 +1942,21 @@ def shop():
         """,
         (g.user["id"],),
     ).fetchall()
+    items = []
+    equipped = {
+        "tag": g.user["custom_tag"],
+        "background": g.user["profile_background"],
+        "name_gradient": g.user["name_gradient"],
+        "chat_banner": g.user["chat_banner"],
+    }
+    for row in rows:
+        item = dict(row)
+        item["is_equipped"] = item["item_type"] in equipped and (
+            item["name"] == equipped["tag"]
+            if item["item_type"] == "tag"
+            else item["style_key"] == equipped[item["item_type"]]
+        )
+        items.append(item)
     return render_template(
         "shop.html",
         user=g.user,
@@ -1852,6 +1971,7 @@ def shop():
         chat_banner_emojis={
             key: value[1] for key, value in CHAT_BANNER_ITEMS.items()
         },
+        chat_banner_styles=sorted(CHAT_BANNER_STYLES),
     )
 
 
@@ -1876,39 +1996,19 @@ def browser_games_service_worker():
 @app.get("/browser-games/")
 @login_required
 def browser_games():
-    base_url = app.config["GAME_LIBRARY_BASE_URL"]
-    try:
-        base_url, _ = parse_game_library_base_url(base_url)
-    except ValueError as exc:
-        app.logger.error("Invalid GAME_LIBRARY_BASE_URL configuration: %s", exc)
-        abort(503, description="The game library host is not configured correctly.")
-    game_origin = urlsplit(base_url)
-    app_origin = urlsplit(request.url_root)
-    game_port = game_origin.port or (443 if game_origin.scheme == "https" else 80)
-    app_port = app_origin.port or (443 if app_origin.scheme == "https" else 80)
-    if (
-        game_origin.scheme.lower() == app_origin.scheme.lower()
-        and game_origin.hostname == app_origin.hostname
-        and game_port == app_port
-    ):
-        app.logger.error("GAME_LIBRARY_BASE_URL must use a separate origin.")
-        abort(503, description="The game library must use a separate origin.")
-    return render_template(
-        "game_library.html",
-        user=g.user,
-        game_library_base_url=base_url,
-    )
+    return render_template("game_library.html", user=g.user)
 
 
 @app.get("/game-library/catalog.json")
 @login_required
 def game_library_catalog():
-    response = send_from_directory(
-        os.path.join(app.static_folder, "games"),
-        "catalog.json",
-        mimetype="application/json",
-    )
-    response.headers["Cache-Control"] = "private, no-cache"
+    try:
+        games = get_gn_math_catalog()
+    except (requests.RequestException, ValueError) as exc:
+        app.logger.error("Could not load the GN-Math catalog: %s", exc)
+        return jsonify(error="The GN-Math catalog is temporarily unavailable."), 502
+    response = jsonify(games)
+    response.headers["Cache-Control"] = "private, max-age=900"
     return response
 
 

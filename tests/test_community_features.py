@@ -258,7 +258,14 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertNotIn(b"Christmas: Reindeer", page.data)
         self.assertIn(b"Christmas Glow Name", page.data)
         self.assertIn(b"Profile banners", page.data)
+        self.assertIn(b"Country Flags", page.data)
         self.assertIn(b"Name colors", page.data)
+        self.assertIn(b'data-shop-section="country_flag"', page.data)
+        self.assertIn(b'data-section="country_flag"', page.data)
+        self.assertIn(b"circle-flags:", page.data)
+        self.assertIn(b"live-nameplate-avatar", page.data)
+        self.assertIn(b"regionNames.of(code)", page.data)
+        self.assertIn(b"data-equipped=", page.data)
         self.assertNotIn(b"Stargazer", page.data)
         self.assertNotIn(b"Grey Thinker", page.data)
         with thinkbaby.app.app_context():
@@ -283,6 +290,29 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(banner_count, len(thinkbaby.CHAT_BANNER_ITEMS))
         self.assertEqual(len(thinkbaby.CHAT_BANNER_FLAG_CODES), 248)
         self.assertIn("Flag", page.get_data(as_text=True))
+
+    def test_banner_themes_and_reduce_motion_setting_are_available(self):
+        settings = self.client.get("/settings")
+        self.assertEqual(settings.status_code, 200)
+        self.assertIn(b"Reduce Motion (Static Banners)", settings.data)
+        self.assertIn(b"thinkbaby_reduce_motion", settings.data)
+
+        styles = self.client.get("/static/thinkbaby-theme.css")
+        self.assertEqual(styles.status_code, 200)
+        for banner in (
+            "banner-bikini-bubbles",
+            "banner-jellyfish-fields",
+            "banner-pineapple-gold",
+            "banner-mountain-town",
+            "banner-bus-stop",
+            "banner-orange-parka",
+            "banner-christmas-aurora",
+            "banner-festive-lights",
+            "banner-candy-cane",
+        ):
+            self.assertIn(b"chat-banner-" + banner.encode(), styles.data)
+        self.assertIn(b".reduce-motion", styles.data)
+        styles.close()
 
     def test_christmas_tag_rename_migration_updates_equipped_tag(self):
         with thinkbaby.app.app_context():
@@ -356,6 +386,7 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(owner["chat_banner"], "christmas-tree")
         self.assertNotIn(b"christmas-tree", self.client.get("/members/Titus").data)
         self.assertIn(b"chatBannerEmojis", self.client.get("/").data)
+        self.assertIn(b"chatBannerStyles", self.client.get("/").data)
         self.assertEqual(
             self.client.post(
                 "/api/shop/unequip",
@@ -1756,61 +1787,81 @@ class CommunityFeaturesTest(unittest.TestCase):
             page.headers["Content-Security-Policy"],
         )
 
-    def test_local_game_library_lists_and_sandboxes_downloaded_games(self):
+    def test_gn_math_catalog_disables_unverified_and_missing_sources(self):
+        source = """
+        const GAME_DATA=[
+          {"name":"Direct Game","categoryName":"Arcade","src":"https://atarisalon.com/games/direct.html"},
+          {"name":"Framed Game","categoryName":"Arcade","src":"https://www.crazygames.com/game/example"},
+          {"name":"No Source","categoryName":"Puzzle"},
+          {"name":"Unknown Host","categoryName":"Other","src":"https://unverified.example/game.html"},
+          {"name":"Insecure Source","categoryName":"Other","src":"http://atarisalon.com/game.html"}
+        ];
+        """
+        catalog = thinkbaby._normalize_gn_math_catalog(source)
+        self.assertEqual(len(catalog), 5)
+        self.assertTrue(catalog[0]["embeddable"])
+        self.assertEqual(
+            catalog[0]["src"], "https://atarisalon.com/games/direct.html"
+        )
+        self.assertFalse(catalog[1]["embeddable"])
+        self.assertIn("restricts iframe", catalog[1]["unavailable_reason"])
+        self.assertFalse(catalog[2]["embeddable"])
+        self.assertIn("does not provide", catalog[2]["unavailable_reason"])
+        self.assertFalse(catalog[3]["embeddable"])
+        self.assertIn("not been verified", catalog[3]["unavailable_reason"])
+        self.assertFalse(catalog[4]["embeddable"])
+
+    def test_gn_math_game_library_uses_direct_sources_in_sandboxed_iframe(self):
         anonymous = thinkbaby.app.test_client()
         response = anonymous.get("/game-library/catalog.json")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.location)
 
-        original_base_url = thinkbaby.app.config["GAME_LIBRARY_BASE_URL"]
-        thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = "https://games.example/Thinkbaby/"
-        try:
+        catalog = [
+            {
+                "title": "Direct Game",
+                "category": "Arcade",
+                "src": "https://atarisalon.com/games/direct.html",
+                "embeddable": True,
+                "unavailable_reason": "",
+            },
+            {
+                "title": "Blocked Game",
+                "category": "Arcade",
+                "src": None,
+                "embeddable": False,
+                "unavailable_reason": "This source host restricts iframe embedding.",
+            },
+        ]
+        with patch.object(thinkbaby, "get_gn_math_catalog", return_value=catalog):
             page = self.client.get("/browser-games/")
-        finally:
-            thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = original_base_url
-
-        catalog_response = self.client.get("/game-library/catalog.json")
+            catalog_response = self.client.get("/game-library/catalog.json")
         self.assertEqual(page.status_code, 200)
         self.assertIn(b"Games library", page.data)
-        self.assertNotIn(b"Load more games", page.data)
         self.assertIn(b"sandbox=\"allow-scripts allow-same-origin", page.data)
+        self.assertIn(b"gameFrame.src = game.src", page.data)
+        self.assertNotIn(b"gameLibraryBaseUrl", page.data)
+        self.assertIn(b"Games powered by", page.data)
+        self.assertIn(b'target="_blank"', page.data)
         self.assertIn(
-            b"const gameLibraryBaseUrl = \"https://games.example/Thinkbaby/\";",
-            page.data,
-        )
-        self.assertIn(
-            "frame-src 'self' https://games.example",
+            "frame-src 'self' " + " ".join(
+                f"https://{host}" for host in thinkbaby.GN_MATH_FRAME_HOSTS
+            ),
             page.headers["Content-Security-Policy"],
         )
         self.assertEqual(catalog_response.status_code, 200)
+        self.assertEqual(catalog_response.get_json(), catalog)
 
-        catalog = catalog_response.get_json()
-        catalog_response.close()
-        self.assertEqual(len(catalog), 1286)
-        game = next(item for item in catalog if item["filename"] == "cl2048.html")
-        self.assertEqual(game["title"], "2048")
-        game_path = os.path.join(thinkbaby.app.root_path, "game_files", game["path"])
-        self.assertTrue(os.path.isfile(game_path))
-
-    def test_game_library_rejects_an_invalid_host_configuration(self):
-        original_base_url = thinkbaby.app.config["GAME_LIBRARY_BASE_URL"]
-        thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = "http://games.example/"
-        try:
-            response = self.client.get("/browser-games/")
-        finally:
-            thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = original_base_url
-
-        self.assertEqual(response.status_code, 503)
-
-    def test_game_library_rejects_same_origin_configuration(self):
-        original_base_url = thinkbaby.app.config["GAME_LIBRARY_BASE_URL"]
-        thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = "http://localhost/"
-        try:
-            response = self.client.get("/browser-games/")
-        finally:
-            thinkbaby.app.config["GAME_LIBRARY_BASE_URL"] = original_base_url
-
-        self.assertEqual(response.status_code, 503)
+    def test_gn_math_catalog_failure_returns_a_clear_service_error(self):
+        with patch.object(
+            thinkbaby, "get_gn_math_catalog", side_effect=ValueError("bad catalog")
+        ):
+            response = self.client.get("/game-library/catalog.json")
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(
+            response.get_json()["error"],
+            "The GN-Math catalog is temporarily unavailable.",
+        )
 
     def test_browser_games_service_worker_has_scoped_uncached_response(self):
         response = self.client.get("/browser-games/sw.js")

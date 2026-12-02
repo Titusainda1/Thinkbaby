@@ -29,6 +29,14 @@
     .chat-banner-preview { display:flex; justify-content:space-between; gap:8px; padding:7px 12px; background:linear-gradient(110deg,#22352f,#342b43); }
     .chat-banner-preview span { font-size:26px; }
     .chat-banner-preview small { color:#ded4e8; font-size:10px; text-shadow:none; }
+    .live-nameplate-preview { position:relative; display:flex; min-height:64px; align-items:center; justify-content:flex-start; gap:9px; padding:8px 12px; text-shadow:none; }
+    .live-nameplate-preview .shop-banner-art { position:absolute; z-index:0; inset:0; border-radius:inherit; }
+    .live-nameplate-preview > :not(.shop-banner-art) { position:relative; z-index:1; }
+    .live-nameplate-avatar { display:grid; width:34px; height:34px; flex:0 0 34px; place-items:center; overflow:hidden; border:1px solid #ffffff70; border-radius:50%; color:#fff; background:#4b5064; font-size:12px; }
+    .live-nameplate-avatar img { width:100%; height:100%; object-fit:cover; }
+    .live-nameplate-name { overflow:hidden; color:#fff; font-size:12px; font-weight:800; text-overflow:ellipsis; white-space:nowrap; text-shadow:0 1px 5px #000; }
+    .live-nameplate-label { margin-left:auto; color:#ded4e8; font-size:9px; text-shadow:0 1px 5px #000; }
+    .shop-banner-art iconify-icon { position:absolute; right:12px; top:50%; width:38px; height:38px; transform:translateY(-50%); }
     .profile-background-aurora { background:linear-gradient(130deg,#143c50,#422d5e,#164b49); }
     .profile-background-sunset { background:linear-gradient(130deg,#6e3045,#9a5a35,#563a74); }
     .profile-background-midnight { background:linear-gradient(130deg,#101728,#2d2650,#142b35); }
@@ -51,7 +59,7 @@
     .shop-sections { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 12px; border-bottom:1px solid #ffffff20; padding-bottom:12px; }
     .shop-section { margin:0; border:1px solid #544663; border-radius:999px; padding:9px 13px; color:#d8cce8; background:#ffffff0b; }
     .shop-section[aria-pressed="true"] { border-color:#c49de5; color:#fff; background:#704a9238; }
-    .shop-toggles label { display:flex; align-items:center; gap:7px; }
+    .shop-toggles label { display:flex; align-items:center; gap:7px; white-space:nowrap; }
     .shop-count { min-height:20px; margin:0 0 12px; color:#aaa; font-size:12px; }
     .empty-results { grid-column:1/-1; border:1px dashed #514565; border-radius:14px; padding:24px; color:#cbbbe0; text-align:center; }
     .tag-color-tools { display:flex; align-items:center; gap:7px; margin-top:auto; padding-top:9px; }
@@ -74,8 +82,14 @@
     @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
+  <script defer src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
 </head>
 <body>
+  <script>
+    if (localStorage.getItem("thinkbaby_reduce_motion") === "true") {
+      document.body.classList.add("reduce-motion");
+    }
+  </script>
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
     <div style="display:flex;align-items:center;gap:12px">
@@ -129,6 +143,7 @@
       <button class="shop-section" type="button" data-shop-section="name_gradient" aria-pressed="false">Name colors</button>
       <button class="shop-section" type="button" data-shop-section="chat_banner" aria-pressed="false">Profile banners</button>
       <button class="shop-section" type="button" data-shop-section="background" aria-pressed="false">Profile backgrounds</button>
+      <button class="shop-section" type="button" data-shop-section="country_flag" aria-pressed="false">Country Flags</button>
     </nav>
     <p class="shop-count" id="shop-count" aria-live="polite"></p>
     <section class="grid" id="shop-grid">
@@ -137,24 +152,36 @@
         data-name="{{ item['name']|lower }}"
         data-description="{{ item['description']|lower }}"
         data-type="{{ item['item_type'] }}"
+        data-section="{{ 'country_flag' if item['item_type'] == 'chat_banner' and item['style_key'].startswith('flag-') else item['item_type'] }}"
+        data-style="{{ item['style_key'] }}"
         data-cost="{{ item['cost'] }}"
         data-owned="{{ 'true' if item['is_owned'] else 'false' }}"
+        data-equipped="{{ 'true' if item['is_equipped'] else 'false' }}"
         data-premium="{{ 'true' if item['is_premium'] else 'false' }}">
-        <span class="item-type">{{ item['item_type']|replace('_', ' ') }}</span>
-        {% if item['item_type'] == 'background' and item['style_key'] in profile_background_styles %}
-        <div class="item-preview profile-background-{{ item['style_key'] }}">Profile background</div>
-        {% elif item['item_type'] == 'name_gradient' and item['style_key'] in name_gradient_styles %}
-        <div class="item-preview"><span class="name-gradient name-gradient-{{ item['style_key'] }}">Your name</span></div>
-        {% elif item['item_type'] == 'chat_banner' and item['style_key'] in chat_banner_emojis %}
-        <div class="item-preview chat-banner-preview"><span>{{ chat_banner_emojis[item['style_key']] }}</span><small>Live profiles only</small></div>
+        <span class="item-type">{% if item['item_type'] == 'chat_banner' and item['style_key'].startswith('flag-') %}Country flag{% elif item['item_type'] == 'chat_banner' %}Profile banner{% else %}{{ item['item_type']|replace('_', ' ') }}{% endif %}</span>
+        {% if item['item_type'] in ('background', 'name_gradient', 'chat_banner') %}
+        <div class="item-preview live-nameplate-preview{% if item['item_type'] == 'background' and item['style_key'] in profile_background_styles %} profile-background-{{ item['style_key'] }}{% endif %}">
+          {% if item['item_type'] == 'chat_banner' and item['style_key'] in chat_banner_styles %}
+          <span class="shop-banner-art chat-banner-{{ item['style_key'] }}" aria-hidden="true">
+            {% if item['style_key'].startswith('flag-') %}<iconify-icon icon="circle-flags:{{ item['style_key'][5:] }}" aria-hidden="true"></iconify-icon>{% endif %}
+          </span>
+          {% endif %}
+          <span class="live-nameplate-avatar">
+            {% if user['avatar_filename'] %}
+              <img src="{% if user['avatar_filename'] == 'thinkbaby.png' %}{{ url_for('static', filename='thinkbaby.png') }}{% else %}{{ url_for('uploaded_file', filename=user['avatar_filename']) }}{% endif %}" alt="">
+            {% else %}{{ user['username'][:1]|upper }}{% endif %}
+          </span>
+          <span class="live-nameplate-name{% if item['item_type'] == 'name_gradient' and item['style_key'] in name_gradient_styles %} name-gradient name-gradient-{{ item['style_key'] }}{% endif %}">{{ user['username'] }}</span>
+          {% if item['item_type'] == 'chat_banner' %}<small class="live-nameplate-label">Live profiles</small>{% endif %}
+        </div>
         {% else %}
         <span class="emoji" style="color: {{ item['tag_color'] if item['tag_color'] else '#a8a8a8' }}">●</span>
         {% endif %}
         <h2{% if item['item_type'] == 'tag' %} class="{% if item['name'] in christmas_tag_names %}christmas-tag{% endif %}" style="color: {{ item['tag_color'] if item['tag_color'] else '#a8a8a8' }}"{% endif %}>{{ item['name'] }}</h2>
         <p>{{ item['description'] }}</p>
         <p>{% if item['is_premium'] %}Premium{% else %}{{ item['cost'] }} coins{% endif %}</p>
-        <button type="button" data-item="{{ item['id'] }}" data-item-type="{{ item['item_type'] }}" {% if item['is_premium'] and not user['is_premium'] %}disabled{% endif %}>
-          {% if item['is_premium'] and not user['is_premium'] %}{{ icon("lock") }} Premium required{% elif item['is_owned'] %}Equip{% elif item['is_premium'] %}Unlock with Premium{% else %}Buy for {{ item['cost'] }} coins{% endif %}
+        <button type="button" data-item="{{ item['id'] }}" data-item-type="{{ item['item_type'] }}" {% if (item['is_premium'] and not user['is_premium']) or item['is_equipped'] %}disabled{% endif %}>
+          {% if item['is_premium'] and not user['is_premium'] %}{{ icon("lock") }} Premium required{% elif item['is_equipped'] %}Equipped ✓{% elif item['is_owned'] %}Equip{% elif item['is_premium'] %}Activate Premium{% else %}Buy for {{ item['cost'] }} coins{% endif %}
         </button>
         {% if role_rank >= 5 and item['item_type'] == 'tag' %}
         <div class="tag-color-tools">
@@ -180,13 +207,27 @@
     const hasPremium = {{ user["is_premium"]|tojson }};
     const initialOrder = new Map(cards.map((card, index) => [card, index]));
     let activeSection = "all";
+    const regionNames = typeof Intl.DisplayNames === "function"
+      ? new Intl.DisplayNames(["en"], { type: "region" })
+      : null;
+
+    cards.forEach((card) => {
+      if (card.dataset.section !== "country_flag") return;
+      const code = card.dataset.style.slice(5).toUpperCase();
+      const country = regionNames ? regionNames.of(code) : code;
+      const label = `${country || code} Flag`;
+      card.dataset.name = label.toLowerCase();
+      card.querySelector("h2").textContent = label;
+      const flag = card.querySelector("iconify-icon");
+      if (flag) flag.setAttribute("icon", `circle-flags:${code.toLowerCase()}`);
+    });
 
     function filterItems() {
       const query = search.value.trim().toLowerCase();
       const balance = Number(document.getElementById("wallet-balance").textContent);
       const visible = cards.filter((card) => {
         const matchesQuery = `${card.dataset.name} ${card.dataset.description}`.includes(query);
-        const matchesCategory = activeSection === "all" || card.dataset.type === activeSection;
+        const matchesCategory = activeSection === "all" || card.dataset.section === activeSection;
         const matchesOwned = !ownedOnly.checked || card.dataset.owned === "true";
         const matchesAffordable = !affordableOnly.checked ||
           card.dataset.owned === "true" ||
@@ -242,10 +283,26 @@
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Cosmetic could not be equipped.");
-        error.textContent = data.purchased ? `Purchased and equipped: ${data.name}` : `Equipped: ${data.name}`;
+        const itemName = card.querySelector("h2").textContent;
+        error.textContent = data.purchased ? `Purchased and equipped: ${itemName}` : `Equipped: ${itemName}`;
         document.getElementById("wallet-balance").textContent = data.coins;
-        button.textContent = "Equip";
         card.dataset.owned = "true";
+        cards.forEach((candidate) => {
+          if (candidate.dataset.type !== card.dataset.type) return;
+          candidate.dataset.equipped = String(candidate === card);
+          const candidateButton = candidate.querySelector("[data-item]");
+          if (!candidateButton) return;
+          const isSelected = candidate === card;
+          candidateButton.textContent = isSelected
+            ? "Equipped ✓"
+            : candidate.dataset.owned === "true"
+              ? "Equip"
+              : candidate.dataset.premium === "true"
+                ? (hasPremium ? "Activate Premium" : "Unlock with Premium")
+                : `Buy for ${candidate.dataset.cost} coins`;
+          candidateButton.disabled = isSelected ||
+            (candidate.dataset.premium === "true" && !hasPremium);
+        });
         filterItems();
       } catch (requestError) {
         error.textContent = requestError.message;
