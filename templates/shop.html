@@ -8,7 +8,7 @@
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f2f2ef; background: #101010; }
     * { box-sizing: border-box; }
-    body { min-height: 100vh; margin: 0; background: radial-gradient(circle at 20% 0%, #343434, transparent 32rem), #101010; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(circle at 20% 0%, #244338, transparent 32rem), radial-gradient(circle at 90% 80%, #531f2c, transparent 35rem), #101010; }
     .topbar { height: 68px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #ffffff20; padding:0 24px; }
     .brand, .back { color:#eee; text-decoration:none; } .brand { display:flex; align-items:center; gap:10px; font-weight:800; } .brand img { width:36px; height:36px; border-radius:11px; }
     .back { border:1px solid #494949; border-radius:9px; padding:8px 11px; }
@@ -32,12 +32,11 @@
     .profile-background-rose { background:linear-gradient(130deg,#742e48,#a65369,#5b375b); }
     .profile-background-cosmic { background:linear-gradient(130deg,#11172e,#42265d,#1b4960); }
     @keyframes gradientFlow { to { background-position: 250% center; } }
-    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean, .name-gradient-berry, .name-gradient-galaxy { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
-    .name-gradient-aurora { background-image:linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc); }
-    .name-gradient-sunset { background-image:linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185); }
-    .name-gradient-ocean { background-image:linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399); }
-    .name-gradient-berry { background-image:linear-gradient(90deg,#f472b6,#a78bfa,#facc15,#f472b6); }
-    .name-gradient-galaxy { background-image:linear-gradient(90deg,#818cf8,#e879f9,#67e8f9,#818cf8); }
+    .name-gradient { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; filter:drop-shadow(0 0 5px #e879f988); }
+    {% for gradient_name, gradient in name_gradient_colors.items() %}
+    .name-gradient-{{ gradient_name }} { background-image:{{ gradient }}; }
+    {% endfor %}
+    .christmas-tag { border-color:#fff; color:#fff !important; background:linear-gradient(100deg,#fff,#22c55e,#ef4444,#fff); background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 2.8s linear infinite; box-shadow:0 0 12px #fff8,0 0 18px #22c55e66,0 0 20px #ef444466; }
     .owner-tools { display:grid; gap:8px; margin:18px 0; border:1px solid #454545; border-radius:14px; padding:14px; background:#181818; }
     .owner-tools input { border:1px solid #4a4a4a; border-radius:8px; padding:9px; color:#eee; background:#101010; }
     #shop-error { min-height:18px; color:#ffc4c4; font-size:12px; }
@@ -47,6 +46,9 @@
     .shop-toggles label { display:flex; align-items:center; gap:7px; }
     .shop-count { min-height:20px; margin:0 0 12px; color:#aaa; font-size:12px; }
     .empty-results { grid-column:1/-1; border:1px dashed #514565; border-radius:14px; padding:24px; color:#cbbbe0; text-align:center; }
+    .tag-color-tools { display:flex; align-items:center; gap:7px; margin-top:auto; padding-top:9px; }
+    .tag-color-tools input { width:42px; height:36px; border:1px solid #625477; border-radius:8px; padding:3px; background:#171321; }
+    .tag-color-tools button { margin:0; padding:8px 10px; }
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #c084fc; outline-offset:2px; }
     @media(max-width:600px) {
       .topbar { height:auto; min-height:64px; padding:10px 14px; }
@@ -72,7 +74,7 @@
   </header>
   <main>
     <h1>Thinkbaby Shop</h1>
-    <div class="subtitle">Spend coins on tags, profile backgrounds, and flowing name colors.</div>
+    <div class="subtitle">Find your style: fixed-color tags, profile themes, and animated name colors.</div>
     <div id="shop-error" role="alert"></div>
     <div class="equipped-cosmetics" aria-label="Equipped cosmetics">
       {% if user["custom_tag"] %}<button type="button" data-unequip="tag">Remove equipped tag</button>{% endif %}
@@ -132,16 +134,23 @@
         {% if item['item_type'] == 'background' and item['style_key'] in profile_background_styles %}
         <div class="item-preview profile-background-{{ item['style_key'] }}">Profile background</div>
         {% elif item['item_type'] == 'name_gradient' and item['style_key'] in name_gradient_styles %}
-        <div class="item-preview"><span class="name-gradient-{{ item['style_key'] }}">Your name</span></div>
+        <div class="item-preview"><span class="name-gradient name-gradient-{{ item['style_key'] }}">Your name</span></div>
         {% else %}
         <span class="emoji" style="color: {{ item['tag_color'] if item['tag_color'] else '#a8a8a8' }}">●</span>
         {% endif %}
         <h2{% if item['item_type'] == 'tag' %} style="color: {{ item['tag_color'] if item['tag_color'] else '#a8a8a8' }}"{% endif %}>{{ item['name'] }}</h2>
         <p>{{ item['description'] }}</p>
         <p>{% if item['is_premium'] %}Premium{% else %}{{ item['cost'] }} coins{% endif %}</p>
-        <button type="button" data-item="{{ item['id'] }}" data-item-type="{{ item['item_type'] }}" {% if item['is_premium'] %}disabled{% endif %}>
-          {% if item['is_premium'] %}Coming soon{% elif item['is_owned'] %}Equip{% else %}Buy for {{ item['cost'] }} coins{% endif %}
+        <button type="button" data-item="{{ item['id'] }}" data-item-type="{{ item['item_type'] }}" {% if item['is_premium'] and not user['is_premium'] %}disabled{% endif %}>
+          {% if item['is_premium'] and not user['is_premium'] %}🔒 Premium required{% elif item['is_owned'] %}Equip{% elif item['is_premium'] %}Unlock with Premium{% else %}Buy for {{ item['cost'] }} coins{% endif %}
         </button>
+        {% if role_rank >= 5 and item['item_type'] == 'tag' %}
+        <div class="tag-color-tools">
+          <label for="tag-color-{{ item['id'] }}" class="subtitle">Owner color</label>
+          <input id="tag-color-{{ item['id'] }}" type="color" value="{{ item['tag_color'] }}" data-tag-color="{{ item['id'] }}" aria-label="Color for {{ item['name'] }}">
+          <button type="button" data-save-tag-color="{{ item['id'] }}">Save color</button>
+        </div>
+        {% endif %}
       </article>
       {% endfor %}
     </section>
@@ -157,6 +166,7 @@
     const ownedOnly = document.getElementById("shop-owned");
     const affordableOnly = document.getElementById("shop-affordable");
     const count = document.getElementById("shop-count");
+    const hasPremium = {{ user["is_premium"]|tojson }};
     const initialOrder = new Map(cards.map((card, index) => [card, index]));
 
     function filterItems() {
@@ -168,7 +178,7 @@
         const matchesOwned = !ownedOnly.checked || card.dataset.owned === "true";
         const matchesAffordable = !affordableOnly.checked ||
           card.dataset.owned === "true" ||
-          (card.dataset.premium !== "true" && Number(card.dataset.cost) <= balance);
+          ((card.dataset.premium !== "true" || hasPremium) && Number(card.dataset.cost) <= balance);
         card.hidden = !(matchesQuery && matchesCategory && matchesOwned && matchesAffordable);
         return !card.hidden;
       });
@@ -200,7 +210,7 @@
       if (button.disabled) return;
       const card = button.closest(".item");
       const isOwned = card.dataset.owned === "true";
-      if (!isOwned && !window.confirm(`Buy ${card.querySelector("h2").textContent} for ${card.dataset.cost} coins?`)) return;
+      if (!isOwned && card.dataset.premium !== "true" && !window.confirm(`Buy ${card.querySelector("h2").textContent} for ${card.dataset.cost} coins?`)) return;
       button.disabled = true;
       error.textContent = "";
       try {
@@ -216,6 +226,27 @@
         button.textContent = "Equip";
         card.dataset.owned = "true";
         filterItems();
+      } catch (requestError) {
+        error.textContent = requestError.message;
+      } finally {
+        button.disabled = false;
+      }
+    }));
+    document.querySelectorAll("[data-save-tag-color]").forEach((button) => button.addEventListener("click", async () => {
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        const color = document.querySelector(`[data-tag-color="${button.dataset.saveTagColor}"]`).value;
+        const response = await fetch(`/api/shop/items/${button.dataset.saveTagColor}`, {
+          method:"PATCH",
+          headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
+          body:JSON.stringify({tag_color:color})
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Tag color could not be saved.");
+        const card = button.closest(".item");
+        card.querySelector("h2").style.color = data.tag_color;
+        error.textContent = `Color saved for ${card.querySelector("h2").textContent}.`;
       } catch (requestError) {
         error.textContent = requestError.message;
       } finally {

@@ -9,7 +9,7 @@
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f0f0ee; background: #101010; }
     * { box-sizing: border-box; }
-    body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0%, #303030 0, transparent 34rem), #101010; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0%, #244338 0, transparent 34rem), radial-gradient(ellipse at 90% 80%, #531f2c 0, transparent 35rem), #101010; }
     a { color: #e6e6e6; }
     .topbar { display: flex; height: 68px; align-items: center; justify-content: space-between; border-bottom: 1px solid #ffffff20; padding: 0 24px; background: #111e; }
     .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 750; }
@@ -24,23 +24,22 @@
     .profile-card.profile-background-rose { background: linear-gradient(140deg,#742e48,#a65369,#5b375b); }
     .profile-card.profile-background-cosmic { background: linear-gradient(140deg,#11172e,#42265d,#1b4960); }
     .banner { height: 190px; background: linear-gradient(0deg, #0009, #0001), url("{% if profile_user['banner_filename'] %}{{ url_for('uploaded_file', filename=profile_user['banner_filename']) }}{% else %}{{ url_for('static', filename='thinkbaby.png') }}{% endif %}") center 35% / cover; }
-    .profile-content { position: relative; padding: 0 26px 26px; background: #1a1a1acc; }
+    .profile-content { position: relative; padding: 0 26px 26px; background: #1a1a1acc; font-family: {{ profile_font_styles[profile_user['profile_font']] if profile_user['profile_font'] in profile_font_styles else profile_font_styles['modern'] }}; }
     .profile-background-aurora .profile-content { background: linear-gradient(135deg,#163d51dd,#382b55dd,#17443edd); }
     .profile-background-sunset .profile-content { background: linear-gradient(135deg,#623047dd,#8e5637dd,#49345fdd); }
     .profile-background-midnight .profile-content { background: linear-gradient(135deg,#111827ee,#292447ee,#132832ee); }
     .profile-background-forest .profile-content { background: linear-gradient(135deg,#163a31dd,#23634fdd,#284737dd); }
     .profile-background-rose .profile-content { background: linear-gradient(135deg,#742e48dd,#a65369dd,#5b375bdd); }
     .profile-background-cosmic .profile-content { background: linear-gradient(135deg,#11172eee,#42265dee,#1b4960ee); }
-    .avatar { display: grid; width: 94px; height: 94px; place-items: center; overflow: hidden; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
-    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .avatar { position: relative; display: grid; width: 94px; height: 94px; place-items: center; margin-top: -48px; border: 5px solid #1a1a1a; border-radius: 50%; color: #111; background: #d7d7d7; font-size: 28px; font-weight: 800; }
+    .avatar::after { position:absolute; z-index:2; top:-10px; right:0; width:27px; height:23px; content:""; transform:rotate(15deg); background:radial-gradient(circle at 80% 16%,#fff 0 3px,transparent 4px),linear-gradient(145deg,transparent 0 31%,#dc2626 33% 66%,#f8fafc 68% 83%,transparent 85%); filter:drop-shadow(0 2px 3px #0008); }
+    .avatar img { width: 100%; height: 100%; border-radius:50%; object-fit: cover; }
     h1 { margin: 13px 0 4px; font-size: 25px; letter-spacing: -.04em; }
     @keyframes gradientFlow { to { background-position: 250% center; } }
-    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean, .name-gradient-berry, .name-gradient-galaxy { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
-    .name-gradient-aurora { background-image:linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc); }
-    .name-gradient-sunset { background-image:linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185); }
-    .name-gradient-ocean { background-image:linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399); }
-    .name-gradient-berry { background-image:linear-gradient(90deg,#f472b6,#a78bfa,#facc15,#f472b6); }
-    .name-gradient-galaxy { background-image:linear-gradient(90deg,#818cf8,#e879f9,#67e8f9,#818cf8); }
+    .name-gradient { color:transparent; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; filter:drop-shadow(0 0 5px #e879f988); }
+    {% for gradient_name, gradient in name_gradient_colors.items() %}
+    .name-gradient-{{ gradient_name }} { background-image:{{ gradient }}; }
+    {% endfor %}
     .role { display: inline-flex; border: 1px solid #555; border-radius: 999px; padding: 4px 9px; color: #d3d3d3; font-size: 11px; }
     .bio { margin: 22px 0; color: #c4c4c4; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
     label { display: block; margin: 20px 0 7px; color: #d4d4d4; font-size: 12px; font-weight: 700; }
@@ -48,6 +47,8 @@
     textarea:focus { border-color: #bcbcbc; box-shadow: 0 0 0 3px #ffffff18; }
     input[type="file"] { width: 100%; border: 1px solid #494949; border-radius: 10px; padding: 9px; color: #bbb; background: #101010; font-size: 12px; }
     .tag { display: inline-flex; margin-left: 7px; border: 1px solid #666; border-radius: 999px; padding: 4px 8px; color: #eee; background: #ffffff12; font-size: 10px; }
+    .christmas-tag { border-color:#fff; color:#fff !important; background:linear-gradient(100deg,#fff,#22c55e,#ef4444,#fff); background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 2.8s linear infinite; box-shadow:0 0 12px #fff8,0 0 18px #22c55e66,0 0 20px #ef444466; }
+    .premium-badge { display:inline-flex; align-items:center; gap:5px; margin-left:7px; border:1px solid #facc15; border-radius:999px; padding:4px 8px; color:#fde68a; background:#facc1518; font-size:10px; font-weight:800; }
     button { border: 0; border-radius: 9px; padding: 10px 14px; color: #111; background: linear-gradient(135deg, #eee, #aaa); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
     .notice { margin: 14px 0; border-radius: 8px; padding: 10px 12px; font-size: 12px; }
     .notice.success { color: #e5e5e5; background: #ffffff12; }
@@ -61,6 +62,17 @@
     .tip-status { min-height:18px; font-size:12px; }
     .tip-status.error { color:#ffc9c9; }
     .tip-status.success { color:#a7f3d0; }
+    .customization { margin-top:24px; border:1px solid #514565; border-radius:16px; padding:18px; background:#ffffff08; }
+    .customization h2 { margin:0 0 5px; font-size:17px; }
+    .customization-intro { margin:0 0 10px; color:#aaa; font-size:12px; line-height:1.55; }
+    select, input[type=url] { width:100%; border:1px solid #494949; border-radius:10px; padding:11px; color:#f1f1f1; background:#101010; font:inherit; }
+    .premium-lock { display:grid; gap:7px; margin-top:12px; border:1px solid #826e46; border-radius:12px; padding:12px; color:#f8e7b0; background:#facc1510; font-size:12px; }
+    .premium-lock a { width:fit-content; border:1px solid #a68a4f; border-radius:999px; padding:7px 10px; text-decoration:none; }
+    .premium-colors { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin-top:12px; }
+    .premium-colors span { border:1px solid #ffffff20; border-radius:10px; padding:9px; background:#0f0f0f99; text-align:center; font-size:11px; font-weight:800; }
+    .premium-colors.locked { opacity:.55; filter:saturate(.6); }
+    .profile-song { display:block; width:100%; margin-top:16px; }
+    @media(prefers-reduced-motion:reduce) { *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
     @media (max-width: 520px) {
       .topbar { padding:0 12px; }
       .banner { height:145px; }
@@ -92,9 +104,11 @@
           {{ profile_user["username"][:1]|upper }}
           {% endif %}
         </div>
-        <h1{% if profile_user['name_gradient'] in name_gradient_styles %} class="name-gradient-{{ profile_user['name_gradient'] }}"{% endif %}>{{ profile_user["username"] }}</h1>
+        <h1{% if profile_user['name_gradient'] in name_gradient_styles %} class="name-gradient name-gradient-{{ profile_user['name_gradient'] }}"{% endif %}>{{ profile_user["username"] }}</h1>
         <span class="role">{{ role_badges[profile_user["role"]] }} {{ profile_user["role"] }}</span>
-        {% if profile_user["custom_tag"] %}<span class="tag" style="border-color: {{ profile_user['custom_tag_color'] }}; color: {{ profile_user['custom_tag_color'] }}">{{ profile_user["custom_tag"] }}</span>{% endif %}
+        {% if profile_user["is_premium"] %}<span class="premium-badge">✦ thinkbaby Premium</span>{% endif %}
+        {% if profile_user["custom_tag"] %}<span class="tag{% if profile_user['custom_tag'].startswith('Christmas:') %} christmas-tag{% endif %}" style="border-color: {{ profile_user['custom_tag_color'] }}; color: {{ profile_user['custom_tag_color'] }}">{{ profile_user["custom_tag"] }}</span>{% endif %}
+        {% if profile_user["is_premium"] and profile_user["profile_song"] %}<audio class="profile-song" controls preload="none" src="{{ profile_user['profile_song'] }}">Your browser does not support audio.</audio>{% endif %}
         {% for category, message in get_flashed_messages(with_categories=true) %}
         <div class="notice {{ category }}" role="status">{{ message }}</div>
         {% endfor %}
@@ -121,17 +135,41 @@
           <label for="bio">About you</label>
           <textarea id="bio" name="bio" maxlength="280" placeholder="A few words about you…">{{ profile_user["bio"] }}</textarea>
           <div class="count">280 characters max</div>
+          <label for="profile_font">Profile font</label>
+          <select id="profile_font" name="profile_font">
+            {% for font_name in profile_font_styles %}
+            <option value="{{ font_name }}" {% if profile_user["profile_font"] == font_name %}selected{% endif %}>{{ font_name|replace('-', ' ')|title }}{% if font_name == "bubble" %} · Bubble{% endif %}</option>
+            {% endfor %}
+          </select>
           <label for="avatar">Profile picture (PNG, JPG, GIF, or WebP)</label>
           <input id="avatar" name="avatar" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp">
           <label for="banner">Profile banner (PNG, JPG, GIF, or WebP)</label>
           <input id="banner" name="banner" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp">
-          <label for="tag_color">Tag color</label>
-          <input id="tag_color" name="tag_color" type="color" value="{{ profile_user['custom_tag_color'] }}">
+          <p class="customization-intro">Choose and equip your fixed-color tags and animated name colors in the <a href="{{ url_for('shop') }}">cosmetics shop</a>.</p>
+          <section class="customization" aria-label="Premium profile customization">
+            <h2>Premium profile extras</h2>
+            <p class="customization-intro">Personalize your welcome and add a song to your profile. Premium color styles glow and move.</p>
+            {% if is_premium %}
+            <label for="join_message">Custom join message</label>
+            <textarea id="join_message" name="join_message" maxlength="160" placeholder="Say hello when you join…">{{ profile_user["join_message"] }}</textarea>
+            <label for="profile_song">Profile song (HTTPS audio link)</label>
+            <input id="profile_song" name="profile_song" type="url" maxlength="500" value="{{ profile_user['profile_song'] }}" placeholder="https://example.com/song.mp3">
+            {% else %}
+            <div class="premium-lock"><strong>🔒 Custom join message</strong><span>Set the welcome message your friends see when you come online.</span></div>
+            <div class="premium-lock"><strong>🔒 Profile song</strong><span>Add an audio link to your profile.</span></div>
+            <a class="back" href="{{ url_for('premium') }}">Explore Premium</a>
+            {% endif %}
+            <div class="premium-colors{% if not is_premium %} locked{% endif %}" aria-label="Premium name color previews">
+              {% for gradient_name in name_gradient_colors if gradient_name not in ('aurora', 'sunset', 'ocean', 'berry', 'galaxy', 'candy', 'ember', 'mint', 'pearl') %}
+              <span class="name-gradient name-gradient-{{ gradient_name }}">{{ gradient_name|replace('-', ' ')|title }}{% if not is_premium %} 🔒{% endif %}</span>
+              {% endfor %}
+            </div>
+          </section>
           <button type="submit">Save profile</button>
         </form>
         {% else %}
           {% if profile_user["bio"] %}
-          <p class="bio">{{ profile_user["bio"] }}</p>
+          <p class="bio" style="font-family:{{ profile_font_styles[profile_user['profile_font']] if profile_user['profile_font'] in profile_font_styles else profile_font_styles['modern'] }}">{{ profile_user["bio"] }}</p>
           {% else %}
           <p class="bio">No profile bio yet.</p>
           {% endif %}

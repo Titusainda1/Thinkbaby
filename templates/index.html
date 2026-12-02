@@ -11,7 +11,7 @@
       color-scheme: dark;
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: #f0f0ee;
-      background: #100e18;
+      background: #101914;
       font-synthesis: none;
       --panel: #1b1725;
       --panel-raised: #262034;
@@ -22,7 +22,7 @@
       --mint: #a7f3d0;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; background: radial-gradient(ellipse at 12% 0%, #43245c 0, transparent 34rem), radial-gradient(ellipse at 85% 70%, #163b43 0, transparent 35rem), #100e18; }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; background: radial-gradient(ellipse at 12% 0%, #173d2b 0, transparent 34rem), radial-gradient(ellipse at 85% 70%, #5b202c 0, transparent 35rem), radial-gradient(circle at 8% 18%,#ffffffaa 0 1px,transparent 2px),radial-gradient(circle at 72% 45%,#ffffff99 0 1px,transparent 2px),#101914; background-size:auto,auto,170px 190px,230px 250px,auto; }
     button, input { font: inherit; }
     button { cursor: pointer; }
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid var(--accent-strong); outline-offset:2px; }
@@ -40,12 +40,12 @@
     .identity strong { display: block; font-size: 13px; }
     .identity span { color: var(--muted); font-size: 11px; }
     @keyframes gradientFlow { to { background-position: 250% center; } }
-    .name-gradient-aurora, .name-gradient-sunset, .name-gradient-ocean, .name-gradient-berry, .name-gradient-galaxy { color:transparent !important; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; }
-    .name-gradient-aurora { background-image:linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc); }
-    .name-gradient-sunset { background-image:linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185); }
-    .name-gradient-ocean { background-image:linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399); }
-    .name-gradient-berry { background-image:linear-gradient(90deg,#f472b6,#a78bfa,#facc15,#f472b6); }
-    .name-gradient-galaxy { background-image:linear-gradient(90deg,#818cf8,#e879f9,#67e8f9,#818cf8); }
+    .name-gradient { color:transparent !important; background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 4s linear infinite; filter:drop-shadow(0 0 5px #e879f988); }
+    {% for gradient_name, gradient in name_gradient_colors.items() %}
+    .name-gradient-{{ gradient_name }} { background-image:{{ gradient }}; }
+    {% endfor %}
+    .christmas-tag { border-color:#fff; color:#fff !important; background:linear-gradient(100deg,#fff,#22c55e,#ef4444,#fff); background-size:250% auto; background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientFlow 2.8s linear infinite; box-shadow:0 0 10px #fff8,0 0 15px #22c55e66,0 0 17px #ef444466; }
+    .premium-badge { display:inline-flex; align-items:center; gap:4px; border:1px solid #facc15; border-radius:999px; margin-left:5px; padding:2px 6px; color:#fde68a !important; background:#facc1518; font-size:9px !important; font-weight:800; }
     .role-pill { display: inline-flex; align-items: center; border: 1px solid #ffffff38; border-radius: 999px; padding: 3px 8px; color: #e4e4e4 !important; background: #ffffff10; font-size: 10px !important; }
     .logout { border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; color: #dbe3f4; background: #ffffff08; }
     .logout:hover { border-color: #667394; background: #ffffff12; }
@@ -68,17 +68,21 @@
     .welcome strong { display: block; margin-bottom: 5px; color: #e4e9f4; font-size: 14px; }
     .welcome span { font-size: 12px; line-height: 1.6; }
     .message { display: flex; align-items: flex-start; gap: 11px; }
-    .avatar { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; overflow: hidden; border: 2px solid #594d6e; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
-    .avatar img, .account-avatar { width: 100%; height: 100%; object-fit: cover; }
-    .account-avatar { display: block; width: 38px; height: 38px; border: 1px solid #777; border-radius: 50%; }
+    .avatar, .presence-avatar { position:relative; }
+    .avatar { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 2px solid #594d6e; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
+    .avatar::after, .presence-avatar::after, .account-avatar-wrap::after { position:absolute; z-index:2; top:-7px; right:-4px; width:19px; height:17px; content:""; transform:rotate(15deg); background:radial-gradient(circle at 80% 16%,#fff 0 2px,transparent 2.7px),linear-gradient(145deg,transparent 0 31%,#dc2626 33% 66%,#f8fafc 68% 83%,transparent 85%); filter:drop-shadow(0 1px 3px #000b); pointer-events:none; }
+    .avatar img, .presence-avatar img { width: 100%; height: 100%; border-radius:50%; object-fit: cover; }
+    .account-avatar-wrap { position:relative; display:block; width:38px; height:38px; }
+    .account-avatar { display:block; width:38px; height:38px; border:1px solid #777; border-radius:50%; object-fit:cover; }
+    .account-avatar[aria-hidden="true"] { display:grid; place-items:center; color:#111; background:#d1d1d1; font-weight:800; }
     .tools-button { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #ffffff25; border-radius: 10px; color: #ddd; background: #ffffff0a; font-size: 17px; }
     .tools-button:hover { border-color: #888; background: #ffffff12; }
     .people-panel { min-width: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 17px; padding: 12px 8px; background: linear-gradient(155deg, #1c1c1c, #151515 68%); }
     .people-heading { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 10px; color: #777; font-size: 9px; font-weight: 850; letter-spacing: .12em; }
     .presence-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 9px; align-items: center; gap: 8px; border-radius: 10px; padding: 7px 8px; text-decoration: none; }
     .presence-row:hover { background: #ffffff0b; }
-    .presence-avatar { position: relative; display: grid; width: 38px; height: 38px; place-items: center; overflow: hidden; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
-    .presence-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .presence-avatar { position: relative; display: grid; width: 38px; height: 38px; place-items: center; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
+    .presence-avatar img { width: 100%; height: 100%; border-radius:50%; object-fit: cover; }
     .presence-copy { min-width: 0; line-height: 1.25; }
     .presence-name { display: block; overflow: hidden; color: #cfcfcf; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
     .presence-username { display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
@@ -145,13 +149,17 @@
     .send-button { width: 46px; border: 0; border-radius: 50%; color: #171321; background: linear-gradient(135deg, var(--accent-strong), var(--accent)); font-weight: 900; }
     .chat-hint { display: flex; justify-content: space-between; margin: 8px 2px 0; color: #75829c; font-size: 10px; }
     .error-line { min-height: 16px; margin: 4px 2px 0; color: #fca5a5; font-size: 11px; }
-    .staff-panel { margin: 12px; border: 1px solid #514565; border-radius: 18px; background: #211b2c; }
+    .staff-panel { margin: 12px; border: 1px solid #775d89; border-radius: 18px; background:linear-gradient(145deg,#2c243a,#191622); box-shadow:0 12px 30px #0004; }
     .staff-panel summary { padding: 10px 12px; color: #d6dcf0; cursor: pointer; font-size: 11px; font-weight: 700; }
     .staff-content { display: grid; gap: 9px; padding: 0 11px 12px; }
     .staff-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #c7d0e2; font-size: 11px; }
     .staff-row select { max-width: 130px; border: 1px solid #494949; border-radius: 7px; padding: 6px; color: #eee; background: #111; font-size: 10px; }
     .staff-actions { display: flex; gap: 7px; }
-    .staff-actions button { border: 1px solid #42506d; border-radius: 7px; padding: 6px 8px; color: #e5e7eb; background: #ffffff0a; font-size: 10px; }
+    .staff-actions button, .staff-content button { border:1px solid #8a71a0; border-radius:11px; padding:9px 12px; color:#f6eeff; background:linear-gradient(145deg,#655080,#3a2c4b); box-shadow:0 3px 0 #211729,0 8px 18px #0003; font-size:11px; font-weight:750; transition:transform .16s ease,filter .16s ease,box-shadow .16s ease; }
+    .staff-actions button:hover, .staff-content button:hover { transform:translateY(-2px); filter:brightness(1.15); box-shadow:0 5px 0 #211729,0 12px 22px #0004; }
+    .staff-actions button:active, .staff-content button:active { transform:translateY(1px); box-shadow:0 1px 0 #211729; }
+    .tools-modal button:not(.tools-close) { border:1px solid #806c98; border-radius:11px; padding:9px 12px; color:#f4eaff; background:linear-gradient(145deg,#514066,#30263d); font-size:11px; font-weight:750; box-shadow:0 5px 15px #0003; }
+    .tools-modal button:not(.tools-close):hover { border-color:#c4a4e7; background:linear-gradient(145deg,#71528c,#43324f); }
     .invite-code { color: var(--mint); overflow-wrap: anywhere; font-size: 11px; }
     .community-panel { padding: 13px; gap: 13px; overflow-y: auto; background: linear-gradient(160deg, #211a2d, #17141f); }
     .server-banner { position: relative; display: flex; min-height: 116px; align-items: end; overflow: hidden; border: 1px solid #555; border-radius: 13px; padding: 12px; background: #292929; }
@@ -241,28 +249,21 @@
   <header class="topbar">
     <a class="brand" href="/">
       <img class="brand-mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
-      <span><span class="brand-name">thinkbaby</span><span class="brand-caption" style="display:block">browse together</span></span>
+      <span class="brand-name">thinkbaby</span>
     </a>
-    <nav class="site-tabs" aria-label="Main navigation">
-      <a class="site-tab" href="{{ url_for('index') }}" aria-current="page">Chat</a>
-      <a class="site-tab" href="{{ url_for('browser_games') }}">Games</a>
-      <a class="site-tab" href="{{ url_for('web_browser') }}">Browser</a>
-      <a class="site-tab" href="{{ url_for('moderation_rules') }}">Rules</a>
-      <a class="site-tab" href="{{ url_for('staff_applications') }}">Staff applications{% if pending_application_count %}<span class="site-tab-count">{{ pending_application_count }}</span>{% endif %}</a>
-      <a class="site-tab" href="{{ url_for('premium') }}">Premium</a>
-    </nav>
     <div class="account">
       <a href="{{ url_for('profile') }}" aria-label="Your profile">
         {% if user["avatar_filename"] == "thinkbaby.png" %}
-        <img class="account-avatar" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+        <span class="account-avatar-wrap"><img class="account-avatar" src="{{ url_for('static', filename='thinkbaby.png') }}" alt=""></span>
         {% elif user["avatar_filename"] %}
-        <img class="account-avatar" src="{{ url_for('uploaded_file', filename=user['avatar_filename']) }}" alt="">
+        <span class="account-avatar-wrap"><img class="account-avatar" src="{{ url_for('uploaded_file', filename=user['avatar_filename']) }}" alt=""></span>
         {% else %}
-        <span class="account-avatar" aria-hidden="true">{{ user["username"][:1]|upper }}</span>
+        <span class="account-avatar-wrap"><span class="account-avatar" aria-hidden="true">{{ user["username"][:1]|upper }}</span></span>
         {% endif %}
       </a>
       <div class="identity">
-        <strong{% if name_gradient %} class="name-gradient-{{ name_gradient }}"{% endif %}>{{ user["username"] }}</strong>
+        <strong{% if name_gradient %} class="name-gradient name-gradient-{{ name_gradient }}"{% endif %}>{{ user["username"] }}</strong>
+        {% if user["is_premium"] %}<span class="premium-badge">✦ Premium</span>{% endif %}
         <span class="role-pill">{{ role_badges[user["role"]] }} {{ user["role"] }}</span>
         {% if user["custom_tag"] %}<span class="role-pill" style="border-color: {{ user['custom_tag_color'] }}; color: {{ user['custom_tag_color'] }}">{{ user["custom_tag"] }}</span>{% endif %}
       </div>
@@ -278,7 +279,7 @@
   </header>
 
   <div class="announcement">A little space to think, share, and grow.</div>
-  <div class="audio-gate" id="audio-gate" role="dialog" aria-modal="true" aria-labelledby="audio-gate-title" hidden>
+  <div class="audio-gate" id="audio-gate" role="dialog" aria-modal="true" aria-labelledby="audio-gate-title" {% if audio_consent_stored %}hidden{% endif %}>
     <div class="audio-gate-card">
       <h1 id="audio-gate-title">Sound is required</h1>
       <p>Enable audio to enter Thinkbaby. Soundboard clips and mention pings will play automatically in the active channel. There is no in-app mute control.</p>
@@ -331,7 +332,7 @@
   <main class="layout">
     <aside class="panel community-panel" aria-label="Community channels">
       <div class="server-banner">
-        <div class="server-banner-copy"><small>THINKBABY COMMUNITY</small><strong>Browse together</strong></div>
+        <div class="server-banner-copy"><small>THINKBABY COMMUNITY</small><strong>A place to connect</strong></div>
       </div>
       <div class="sidebar-tabs" role="tablist" aria-label="Community navigation">
         <button class="sidebar-tab" type="button" role="tab" data-tab="channels-page" aria-selected="{{ 'false' if channel['dm_user1'] is not none else 'true' }}">Channels</button>
@@ -471,6 +472,7 @@
     const roleRanks = {{ role_ranks|tojson }};
     const roleBadges = {{ role_badges|tojson }};
     const nameGradientStyles = {{ name_gradient_styles|tojson }};
+    let audioConsentStored = {{ audio_consent_stored|tojson }};
     const mentionUsernames = {{ mention_usernames|tojson }};
     const soundboardSounds = {{ soundboard_sounds|tojson }};
     const soundboardAudioFiles = {{ soundboard_audio_files|tojson }};
@@ -488,13 +490,6 @@
     const audioGateError = document.getElementById("audio-gate-error");
     const enableAudioButton = document.getElementById("enable-audio");
     const soundStatus = document.getElementById("sound-status");
-    const audioConsentKey = "thinkbaby-audio-enabled";
-    let audioConsentStored = false;
-    try {
-      audioConsentStored = localStorage.getItem(audioConsentKey) === "true";
-    } catch (error) {
-      audioConsentStored = false;
-    }
     const gatedPageContent = Array.from(document.body.children).filter((element) => (
       element !== audioGate && element.tagName !== "SCRIPT"
     ));
@@ -630,22 +625,15 @@
         if (context.state !== "running") throw new Error("Audio could not be enabled.");
         await initializeSoundboardCursor();
         await preloadSoundboardAudio();
+        if (rememberConsent) {
+          const response = await api("/api/audio-consent", { method:"POST" });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Audio preference could not be saved.");
+          audioConsentStored = Boolean(data.saved);
+        }
         audioReady = true;
         setAudioGateVisible(false);
-        soundStatus.textContent = "🔊 Enable sounds";
-        let consentSaveFailed = false;
-        if (rememberConsent) {
-          try {
-            localStorage.setItem(audioConsentKey, "true");
-            audioConsentStored = true;
-          } catch (error) {
-            consentSaveFailed = true;
-          }
-        }
-        soundStatus.hidden = !consentSaveFailed;
-        soundStatus.textContent = consentSaveFailed
-          ? "Sounds are on, but this browser could not save the preference."
-          : "🔊 Enable sounds";
+        soundStatus.hidden = true;
         startExperience();
       } finally {
         audioActivationInProgress = false;
@@ -757,11 +745,17 @@
       const profileLink = document.createElement("a");
       profileLink.className = "message-user";
       if (nameGradientStyles.includes(message.name_gradient)) {
-        profileLink.classList.add(`name-gradient-${message.name_gradient}`);
+        profileLink.classList.add("name-gradient", `name-gradient-${message.name_gradient}`);
       }
       profileLink.href = message.profile_url;
       profileLink.textContent = message.username;
       name.append(profileLink);
+      if (message.is_premium) {
+        const premium = document.createElement("span");
+        premium.className = "premium-badge";
+        premium.textContent = "✦ Premium";
+        name.append(premium);
+      }
       const role = document.createElement("span");
       role.className = `message-role${message.is_bot ? " bot" : ""}`;
       role.textContent = message.is_bot
@@ -770,7 +764,7 @@
       const metaNodes = [name, role];
       if (message.custom_tag) {
         const tag = document.createElement("span");
-        tag.className = "message-role";
+        tag.className = `message-role${message.custom_tag.startsWith("Christmas:") ? " christmas-tag" : ""}`;
         tag.style.border = `1px solid ${message.custom_tag_color}`;
         tag.style.color = message.custom_tag_color;
         tag.textContent = message.custom_tag;
@@ -1495,12 +1489,19 @@
         username.className = "presence-username";
         username.textContent = member.username;
         if (nameGradientStyles.includes(member.name_gradient)) {
-          username.classList.add(`name-gradient-${member.name_gradient}`);
+          username.classList.add("name-gradient", `name-gradient-${member.name_gradient}`);
         }
         name.append(username);
+        if (member.is_premium) {
+          const premium = document.createElement("span");
+          premium.className = "premium-badge";
+          premium.textContent = "✦";
+          premium.title = "Thinkbaby Premium";
+          name.append(premium);
+        }
         if (member.custom_tag) {
           const tag = document.createElement("span");
-          tag.className = "presence-tag";
+          tag.className = `presence-tag${member.custom_tag.startsWith("Christmas:") ? " christmas-tag" : ""}`;
           tag.style.borderColor = member.custom_tag_color;
           tag.style.color = member.custom_tag_color;
           tag.textContent = member.custom_tag;

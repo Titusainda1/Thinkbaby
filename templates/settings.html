@@ -42,15 +42,9 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="theme-color">Your accent color</label>
         <input id="theme-color" type="color" name="theme_color" value="{{ user['theme_color'] }}">
-        {% if is_premium %}
-        <label for="join-message">Premium join message</label>
-        <p>Shown in #general when you come online after being away. Leave blank to turn it off.</p>
-        <textarea id="join-message" name="join_message" maxlength="160" placeholder="Say hello when I join…">{{ user['join_message'] }}</textarea>
-        {% else %}
-        <p>Custom join messages are a Premium feature.</p>
-        {% endif %}
         <button type="submit">Save settings</button>
       </form>
+        <p>Customize your profile, font, and Premium join message from <a href="{{ url_for('profile') }}">Profile customization</a>.</p>
     </section>
   </main>
   <footer style="padding:18px;text-align:center;font-size:12px"><a href="{{ url_for('licenses') }}">Licenses, warranty, and source code</a></footer>

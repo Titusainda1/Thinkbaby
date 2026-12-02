@@ -60,7 +60,7 @@
     <div class="games">
       <section class="game">
         <h2>🎰 Slots</h2>
-        <p class="muted">Match a pair to win 2× your wager, or three of a kind to win 5×.</p>
+        <p class="muted">A pair returns your wager; three of a kind returns 4×. The odds favor the house.</p>
         <label>Wager in coins<input id="slots-wager" type="number" min="1" max="1000" value="5"></label>
         <div class="wager-controls" aria-label="Quick slot wagers">
           <button type="button" data-wager-target="slots-wager" data-wager="1">1</button>
@@ -74,7 +74,7 @@
       </section>
       <section class="game">
         <h2>🪙 Coin flip</h2>
-        <p class="muted">Pick a side. A correct guess returns 2× your wager.</p>
+        <p class="muted">Pick a side. A correct guess returns 1.8× your wager.</p>
         <label>Wager in coins<input id="coinflip-wager" type="number" min="1" max="1000" value="5"></label>
         <label>Side<select id="coinflip-choice"><option value="heads">Heads</option><option value="tails">Tails</option></select></label>
         <div class="wager-controls" aria-label="Quick coin flip wagers">
@@ -89,7 +89,7 @@
       </section>
       <section class="game">
         <h2>🃏 Blackjack</h2>
-        <p class="muted">Hit or stand. The dealer stands on 17. Blackjack pays 3:2.</p>
+        <p class="muted">Hit or stand. The dealer stands on 17. All wins, including blackjack, return 2× your wager.</p>
         <label>Wager in coins<input id="blackjack-wager" type="number" min="1" max="1000" value="5"></label>
         <div class="wager-controls" aria-label="Quick blackjack wagers">
           <button type="button" data-wager-target="blackjack-wager" data-wager="1">1</button>
@@ -242,9 +242,7 @@
       document.getElementById("start-blackjack").disabled = Boolean(activeHand);
       if (hand && hand.status === "completed" && !recordedHands.has(hand.id)) {
         recordedHands.add(hand.id);
-        const payout = hand.result.includes("Blackjack")
-          ? hand.wager + Math.floor(hand.wager * 1.5)
-          : hand.result.includes("You win")
+        const payout = hand.result.includes("Blackjack") || hand.result.includes("You win")
             ? hand.wager * 2
             : hand.result.includes("Push")
               ? hand.wager

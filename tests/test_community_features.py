@@ -221,6 +221,64 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(new_backgrounds, 3)
         self.assertEqual(new_gradients, 2)
 
+    def test_new_balance_reset_is_one_time_and_sets_every_account_to_1000(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET coins = 73 WHERE id IN (?, ?)",
+                (self.owner_id, self.member_id),
+            )
+            database.execute(
+                "DELETE FROM app_migrations WHERE name = 'everyone_coin_balance_1000_v2'"
+            )
+            database.commit()
+            thinkbaby.init_db()
+            balances = database.execute(
+                "SELECT coins FROM users WHERE id IN (?, ?)",
+                (self.owner_id, self.member_id),
+            ).fetchall()
+            database.execute(
+                "UPDATE users SET coins = 123 WHERE id = ?", (self.owner_id,)
+            )
+            database.commit()
+            thinkbaby.init_db()
+            owner_balance = database.execute(
+                "SELECT coins FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()["coins"]
+        self.assertEqual({row["coins"] for row in balances}, {1000})
+        self.assertEqual(owner_balance, 123)
+
+    def test_shop_contains_pronoun_and_festive_tags_but_hides_retired_tags(self):
+        page = self.client.get("/shop")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"He / Him", page.data)
+        self.assertIn(b"She / Her", page.data)
+        self.assertIn(b"Tungtung Gold", page.data)
+        self.assertIn(b"Christmas: Reindeer", page.data)
+        self.assertNotIn(b"Stargazer", page.data)
+        self.assertNotIn(b"Grey Thinker", page.data)
+        with thinkbaby.app.app_context():
+            thinkbaby.init_db()
+            database = thinkbaby.get_db()
+            christmas_tags = database.execute(
+                "SELECT COUNT(*) FROM shop_items "
+                "WHERE item_type = 'tag' AND name LIKE 'Christmas:%'"
+            ).fetchone()[0]
+            premium_colors = database.execute(
+                "SELECT COUNT(*) FROM shop_items "
+                "WHERE item_type = 'name_gradient' AND is_premium = 1"
+            ).fetchone()[0]
+        self.assertEqual(christmas_tags, 15)
+        self.assertEqual(premium_colors, 15)
+
+    def test_homepage_has_no_duplicate_top_navigation_or_browse_together_copy(self):
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn(b"Browse together", page.data)
+        self.assertNotIn(b"Browse Together", page.data)
+        self.assertNotIn(b'class="site-tabs"', page.data)
+        self.assertIn(b"Profile customization", page.data)
+
     def test_legacy_profile_uploads_copy_without_overwriting_existing_files(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             legacy_uploads = os.path.join(temp_dir, "legacy", "uploads")
@@ -802,7 +860,7 @@ class CommunityFeaturesTest(unittest.TestCase):
             )
             item_id = database.execute(
                 "INSERT INTO shop_items (name, emoji, description) "
-                "VALUES ('Cozy', '☁️', 'Calm tag')"
+                "VALUES ('Cloud', '☁️', 'Calm tag')"
             ).lastrowid
             database.commit()
         response = self.client.post(
@@ -811,7 +869,7 @@ class CommunityFeaturesTest(unittest.TestCase):
             headers={"X-CSRF-Token": "test-csrf-token"},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["tag"], "Cozy")
+        self.assertEqual(response.get_json()["tag"], "Cloud")
         self.assertTrue(response.get_json()["purchased"])
         self.assertEqual(response.get_json()["coins"], 0)
         equipped = self.client.post(
@@ -1025,6 +1083,11 @@ class CommunityFeaturesTest(unittest.TestCase):
             session["user_id"] = moderator_id
             session["_csrf_token"] = "mod-rules-csrf-token"
         self.assertEqual(moderator.get("/?channel=mod-rules").status_code, 200)
+        seeded_rules = moderator.get("/api/messages?channel=mod-rules").get_json()[
+            "messages"
+        ]
+        self.assertGreaterEqual(len(seeded_rules), 7)
+        self.assertTrue(any("Be impartial" in message["content"] for message in seeded_rules))
         self.assertEqual(
             moderator.post(
                 "/api/messages",
@@ -1155,8 +1218,99 @@ class CommunityFeaturesTest(unittest.TestCase):
                 headers={"X-CSRF-Token": "test-csrf-token"},
             )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["result"]["payout"], 10)
-        self.assertEqual(response.get_json()["result"]["coins"], 18)
+        self.assertEqual(response.get_json()["result"]["payout"], 8)
+        self.assertEqual(response.get_json()["result"]["coins"], 16)
+
+    def test_casino_pair_and_coin_flip_payouts_are_below_even_money(self):
+        with thinkbaby.app.app_context():
+            thinkbaby.get_db().execute(
+                "UPDATE users SET coins = 10 WHERE id = ?", (self.owner_id,)
+            )
+            thinkbaby.get_db().commit()
+        with patch.object(thinkbaby.secrets, "choice", side_effect=["🍒", "🍒", "🍋"]):
+            pair = self.client.post(
+                "/api/casino/play",
+                json={"game": "slots", "wager": 2},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            )
+        self.assertEqual(pair.get_json()["result"]["payout"], 2)
+        with patch.object(thinkbaby.secrets, "choice", return_value="heads"):
+            coin_flip = self.client.post(
+                "/api/casino/play",
+                json={"game": "coinflip", "wager": 5, "choice": "heads"},
+                headers={"X-CSRF-Token": "test-csrf-token"},
+            )
+        self.assertEqual(coin_flip.get_json()["result"]["payout"], 9)
+
+    def test_audio_consent_is_saved_to_the_account(self):
+        response = self.client.post(
+            "/api/audio-consent", headers={"X-CSRF-Token": "test-csrf-token"}
+        )
+        self.assertEqual(response.status_code, 200)
+        page = self.client.get("/")
+        self.assertIn(b'id="audio-gate"', page.data)
+        self.assertIn(b'id="audio-gate" role="dialog" aria-modal="true" aria-labelledby="audio-gate-title" hidden', page.data)
+        with thinkbaby.app.app_context():
+            saved = thinkbaby.get_db().execute(
+                "SELECT audio_consent_at FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()["audio_consent_at"]
+        self.assertIsNotNone(saved)
+
+    def test_premium_name_colors_are_locked_until_premium_is_active(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            item_id = database.execute(
+                "SELECT id FROM shop_items "
+                "WHERE item_type = 'name_gradient' AND style_key = 'ruby'"
+            ).fetchone()["id"]
+        denied = self.client.post(
+            "/api/shop/select",
+            json={"item_id": item_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(denied.status_code, 403)
+        with thinkbaby.app.app_context():
+            thinkbaby.get_db().execute(
+                "UPDATE users SET is_premium = 1 WHERE id = ?", (self.owner_id,)
+            )
+            thinkbaby.get_db().commit()
+        allowed = self.client.post(
+            "/api/shop/select",
+            json={"item_id": item_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.get_json()["style_key"], "ruby")
+
+    def test_owner_sets_tag_color_and_members_cannot_change_it(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            item_id = database.execute(
+                "SELECT id FROM shop_items WHERE name = 'He / Him' AND item_type = 'tag'"
+            ).fetchone()["id"]
+        changed = self.client.patch(
+            f"/api/shop/items/{item_id}",
+            json={"tag_color": "#123abc"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(changed.status_code, 200)
+        member = self.create_member_client()
+        denied = member.patch(
+            f"/api/shop/items/{item_id}",
+            json={"tag_color": "#ffffff"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(denied.status_code, 403)
+
+    def test_profile_customization_exposes_fonts_and_locks_premium_controls(self):
+        page = self.create_member_client().get("/profile")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b'value="bubble"', page.data)
+        self.assertIn(b'value="bold"', page.data)
+        self.assertIn(b"Custom join message", page.data)
+        self.assertIn(b"Profile song", page.data)
+        self.assertNotIn(b'name="join_message"', page.data)
+        self.assertNotIn(b'name="profile_song"', page.data)
 
     def test_blackjack_can_be_played_to_completion(self):
         with thinkbaby.app.app_context():
@@ -1611,13 +1765,15 @@ class CommunityFeaturesTest(unittest.TestCase):
             )
             database.commit()
 
-        settings = self.client.get("/settings")
-        self.assertIn(b"Premium join message", settings.data)
+        settings = self.client.get("/profile")
+        self.assertIn(b"Custom join message", settings.data)
         saved = self.client.post(
-            "/settings",
+            "/profile",
             data={
-                "theme_color": "#c084fc",
+                "bio": "",
+                "profile_font": "modern",
                 "join_message": "Hello, I just joined!",
+                "profile_song": "https://example.com/song.mp3",
                 "csrf_token": "test-csrf-token",
             },
         )
@@ -1625,11 +1781,17 @@ class CommunityFeaturesTest(unittest.TestCase):
 
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
+            stored = database.execute(
+                "SELECT join_message, profile_song FROM users WHERE id = ?",
+                (self.owner_id,),
+            ).fetchone()
             database.execute(
                 "UPDATE users SET last_seen_at = NULL WHERE id = ?",
                 (self.owner_id,),
             )
             database.commit()
+        self.assertEqual(stored["join_message"], "Hello, I just joined!")
+        self.assertEqual(stored["profile_song"], "https://example.com/song.mp3")
 
         self.client.get("/api/presence")
         self.client.get("/api/presence")

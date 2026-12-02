@@ -202,7 +202,80 @@ DEFAULT_PRIVATE_CHANNELS = (
 PROFILE_BACKGROUND_STYLES = {
     "aurora", "sunset", "midnight", "forest", "rose", "cosmic"
 }
-NAME_GRADIENT_STYLES = {"aurora", "sunset", "ocean", "berry", "galaxy"}
+NAME_GRADIENT_COLORS = {
+    "aurora": "linear-gradient(90deg,#7dd3fc,#c084fc,#6ee7b7,#7dd3fc)",
+    "sunset": "linear-gradient(90deg,#fb7185,#fbbf24,#c084fc,#fb7185)",
+    "ocean": "linear-gradient(90deg,#34d399,#22d3ee,#818cf8,#34d399)",
+    "berry": "linear-gradient(90deg,#f472b6,#a78bfa,#facc15,#f472b6)",
+    "galaxy": "linear-gradient(90deg,#818cf8,#e879f9,#67e8f9,#818cf8)",
+    "candy": "linear-gradient(90deg,#fb7185,#f9a8d4,#c4b5fd,#fb7185)",
+    "ember": "linear-gradient(90deg,#f97316,#facc15,#ef4444,#f97316)",
+    "mint": "linear-gradient(90deg,#34d399,#a7f3d0,#22d3ee,#34d399)",
+    "pearl": "linear-gradient(90deg,#f8fafc,#cbd5e1,#e9d5ff,#f8fafc)",
+    "prism": "linear-gradient(90deg,#f87171,#facc15,#4ade80,#38bdf8,#c084fc,#f87171)",
+    "ruby": "linear-gradient(90deg,#fda4af,#e11d48,#7f1d1d,#fda4af)",
+    "sapphire": "linear-gradient(90deg,#93c5fd,#2563eb,#312e81,#93c5fd)",
+    "amethyst": "linear-gradient(90deg,#e9d5ff,#a855f7,#6b21a8,#e9d5ff)",
+    "citrus": "linear-gradient(90deg,#bef264,#facc15,#fb923c,#bef264)",
+    "rose-gold": "linear-gradient(90deg,#fbcfe8,#fda4af,#fcd34d,#fbcfe8)",
+    "arctic": "linear-gradient(90deg,#e0f2fe,#67e8f9,#a5b4fc,#e0f2fe)",
+    "jade": "linear-gradient(90deg,#86efac,#059669,#064e3b,#86efac)",
+    "starlight": "linear-gradient(90deg,#fef3c7,#f5d0fe,#bfdbfe,#fef3c7)",
+    "flame": "linear-gradient(90deg,#fbbf24,#f97316,#dc2626,#fbbf24)",
+    "cotton-candy": "linear-gradient(90deg,#f9a8d4,#c4b5fd,#93c5fd,#f9a8d4)",
+    "electric": "linear-gradient(90deg,#a3e635,#22d3ee,#818cf8,#a3e635)",
+    "dragonfruit": "linear-gradient(90deg,#fb7185,#d946ef,#7c3aed,#fb7185)",
+    "moonlight": "linear-gradient(90deg,#f1f5f9,#a5b4fc,#64748b,#f1f5f9)",
+    "firefly": "linear-gradient(90deg,#bef264,#4ade80,#fef08a,#bef264)",
+}
+NAME_GRADIENT_STYLES = set(NAME_GRADIENT_COLORS)
+PREMIUM_NAME_GRADIENT_STYLES = set(NAME_GRADIENT_COLORS) - {
+    "aurora", "sunset", "ocean", "berry", "galaxy", "candy", "ember", "mint", "pearl"
+}
+PROFILE_FONT_STYLES = {
+    "bubble": '"Comic Sans MS", "Trebuchet MS", sans-serif',
+    "classic": 'Georgia, "Times New Roman", serif',
+    "modern": 'Arial, Helvetica, sans-serif',
+    "rounded": '"Trebuchet MS", Verdana, sans-serif',
+    "mono": '"Courier New", Courier, monospace',
+    "humanist": "Calibri, Candara, sans-serif",
+    "book": '"Palatino Linotype", Palatino, serif',
+    "formal": '"Times New Roman", Times, serif',
+    "slab": '"Rockwell", "Courier New", serif',
+    "narrow": '"Arial Narrow", Arial, sans-serif',
+    "geometric": '"Century Gothic", Futura, sans-serif',
+    "soft": '"Gill Sans", Calibri, sans-serif',
+    "retro": '"Lucida Console", Monaco, monospace',
+    "editorial": '"Baskerville Old Face", Baskerville, serif',
+    "friendly": '"Segoe UI", Tahoma, sans-serif',
+    "playful": '"Comic Sans MS", "Marker Felt", cursive',
+    "technical": '"Consolas", "Lucida Console", monospace',
+    "elegant": '"Garamond", "Book Antiqua", serif',
+    "compact": 'Tahoma, Geneva, sans-serif',
+    "bold": '"Franklin Gothic Medium", "Arial Narrow", sans-serif',
+    "handwritten": '"Segoe Print", "Comic Sans MS", cursive',
+}
+RETIRED_TAG_NAMES = ("Cozy", "Stargazer", "Tungtung", "Grey Thinker")
+DEFAULT_TAGS = (
+    ("He / Him", "Pronouns: he / him.", "#60a5fa", 2000, 0),
+    ("She / Her", "Pronouns: she / her.", "#f472b6", 2000, 0),
+    ("Tungtung Gold", "A golden Tungtung community tag.", "#facc15", 3000, 0),
+    ("Christmas: Snowflake", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Christmas: Holly", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Christmas: Candy Cane", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Christmas: North Star", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Christmas: Evergreen", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Christmas: Cranberry", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Christmas: Tinsel", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Christmas: Mistletoe", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Christmas: Yuletide", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Christmas: Icicle", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Christmas: Pinecone", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Christmas: Hollyberry", "A festive winter glow.", "#ef4444", 2000, 0),
+    ("Christmas: Giftwrap", "A festive winter glow.", "#f8fafc", 2000, 0),
+    ("Christmas: Jingle Bell", "A festive winter glow.", "#22c55e", 2000, 0),
+    ("Christmas: Reindeer", "A festive winter glow.", "#ef4444", 2000, 0),
+)
 DEFAULT_COSMETICS = (
     ("Sunset Profile", "A warm gradient for your profile.", 2000, "background", "sunset"),
     ("Aurora Profile", "A cool northern-light profile background.", 3000, "background", "aurora"),
@@ -215,6 +288,10 @@ DEFAULT_COSMETICS = (
     ("Cosmic Profile", "A vivid deep-space profile background.", 4500, "background", "cosmic"),
     ("Berry Name", "A bright berry and lavender name gradient.", 4000, "name_gradient", "berry"),
     ("Galaxy Name", "A luminous cosmic gradient for your name.", 5000, "name_gradient", "galaxy"),
+    ("Candy Name", "A soft, animated candy-colored name.", 3000, "name_gradient", "candy"),
+    ("Ember Name", "A warm, animated ember-colored name.", 3000, "name_gradient", "ember"),
+    ("Mint Name", "A fresh, animated mint-colored name.", 3000, "name_gradient", "mint"),
+    ("Pearl Name", "A luminous, animated pearl-colored name.", 3000, "name_gradient", "pearl"),
 )
 CSS_URL_PATTERN = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE)
 CSS_IMPORT_PATTERN = re.compile(r"(@import\s+)(['\"])(.*?)\2", re.IGNORECASE)
@@ -342,7 +419,10 @@ def init_db():
             last_coin_reward_at TEXT,
             profile_background TEXT NOT NULL DEFAULT '',
             name_gradient TEXT NOT NULL DEFAULT '',
+            profile_font TEXT NOT NULL DEFAULT 'modern',
+            profile_song TEXT NOT NULL DEFAULT '',
             join_message TEXT NOT NULL DEFAULT '',
+            audio_consent_at TEXT,
             is_premium INTEGER NOT NULL DEFAULT 0,
             is_bot INTEGER NOT NULL DEFAULT 0,
             xp INTEGER NOT NULL DEFAULT 0,
@@ -552,7 +632,10 @@ def init_db():
         "last_coin_reward_at",
         "profile_background",
         "name_gradient",
+        "profile_font",
+        "profile_song",
         "join_message",
+        "audio_consent_at",
         "is_premium",
         "is_bot",
         "xp",
@@ -567,6 +650,12 @@ def init_db():
                 "banner_filename", "custom_tag", "profile_background", "name_gradient"
             }:
                 default = " TEXT NOT NULL DEFAULT ''"
+            if column == "profile_font":
+                default = " TEXT NOT NULL DEFAULT 'modern'"
+            if column == "profile_song":
+                default = " TEXT NOT NULL DEFAULT ''"
+            if column == "audio_consent_at":
+                default = " TEXT"
             if column == "custom_tag_color":
                 default = " TEXT NOT NULL DEFAULT '#a8a8a8'"
             if column == "theme_color":
@@ -782,6 +871,14 @@ def init_db():
             "INSERT INTO app_migrations (name) "
             "VALUES ('configured_owners_coin_balance_10000_v1')"
         )
+    coin_reset_v2 = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'everyone_coin_balance_1000_v2'"
+    ).fetchone()
+    if coin_reset_v2 is None:
+        database.execute("UPDATE users SET coins = 1000")
+        database.execute(
+            "INSERT INTO app_migrations (name) VALUES ('everyone_coin_balance_1000_v2')"
+        )
     staff_reset_migration = database.execute(
         "SELECT 1 FROM app_migrations WHERE name = 'initial_staff_role_reset_v1'"
     ).fetchone()
@@ -805,6 +902,46 @@ def init_db():
         """,
         DEFAULT_COSMETICS,
     )
+    for style_key in PREMIUM_NAME_GRADIENT_STYLES:
+        database.execute(
+            """
+            INSERT OR IGNORE INTO shop_items
+                (name, description, cost, is_premium, item_type, style_key)
+            VALUES (?, ?, 0, 1, 'name_gradient', ?)
+            """,
+            (
+                f"{style_key.replace('-', ' ').title()} Premium Name",
+                "A glowing, animated Premium name color.",
+                style_key,
+            ),
+        )
+    for name, description, tag_color, cost, is_premium in DEFAULT_TAGS:
+        existing_tag = database.execute(
+            "SELECT 1 FROM shop_items WHERE name = ? AND item_type = 'tag' LIMIT 1",
+            (name,),
+        ).fetchone()
+        if existing_tag is None:
+            database.execute(
+                """
+                INSERT INTO shop_items
+                    (name, description, tag_color, cost, is_premium, item_type)
+                VALUES (?, ?, ?, ?, ?, 'tag')
+                """,
+                (name, description, tag_color, cost, is_premium),
+            )
+    retired_tag_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'retired_profile_tags_v1'"
+    ).fetchone()
+    if retired_tag_migration is None:
+        database.execute(
+            """
+            UPDATE users SET custom_tag = '', custom_tag_color = '#a8a8a8'
+            WHERE lower(custom_tag) IN ('cozy', 'stargazer', 'tungtung', 'grey thinker')
+            """
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) VALUES ('retired_profile_tags_v1')"
+        )
     database.commit()
     database.execute(
         "CREATE INDEX IF NOT EXISTS messages_channel_created_idx "
@@ -1250,6 +1387,7 @@ def message_dict(row, viewer_id, viewer_role):
         "role": row["role"],
         "is_bot": bool(row["is_bot"]) if "is_bot" in row.keys() else False,
         "role_badge": ROLE_BADGES[row["role"]],
+        "is_premium": bool(row["is_premium"]) if "is_premium" in row.keys() else False,
         "name_gradient": (
             row["name_gradient"]
             if "name_gradient" in row.keys()
@@ -1444,6 +1582,32 @@ def index():
         channel_name = f"DM with {other['username']}"
     else:
         channel_name = channel["name"]
+    if channel["slug"] == "mod-rules":
+        owner = database.execute(
+            "SELECT id FROM users WHERE role = 'Owner' ORDER BY id LIMIT 1"
+        ).fetchone()
+        if owner is not None:
+            moderator_rules = (
+                "Moderator guidelines: use your permissions only to keep the community safe and usable.",
+                "Be impartial. Do not moderate personal disagreements, retaliate, or use staff tools to benefit yourself or friends.",
+                "Use the least severe effective action: explain the issue, warn, then timeout or restrict when appropriate. Escalate serious safety issues promptly.",
+                "Apply the public community rules consistently. Remove harmful content and document the reason for significant actions.",
+                "Protect privacy. Never share private reports, personal information, or internal staff discussions outside the moderation team.",
+                "Keep evidence and reports confidential. Do not promise outcomes, encourage pile-ons, or discuss active cases in public.",
+                "When uncertain, pause and ask another moderator or the Owner. The Owner can review any moderation decision.",
+            )
+            database.execute("BEGIN IMMEDIATE")
+            seed = database.execute(
+                "INSERT OR IGNORE INTO app_migrations (name) "
+                "VALUES ('mod_rules_guidelines_v1')"
+            )
+            if seed.rowcount == 1:
+                database.executemany(
+                    "INSERT INTO messages (user_id, channel_id, content) "
+                    "VALUES (?, ?, ?)",
+                    ((owner["id"], channel["id"], rule) for rule in moderator_rules),
+                )
+            database.commit()
     text_channels = [item for item in channels if item["dm_user1"] is None]
     dm_channels = [item for item in channels if item["dm_user1"] is not None]
     members = database.execute(
@@ -1471,6 +1635,8 @@ def index():
         role_names=ROLE_NAMES,
         role_badges=ROLE_BADGES,
         name_gradient_styles=sorted(NAME_GRADIENT_STYLES),
+        name_gradient_colors=NAME_GRADIENT_COLORS,
+        audio_consent_stored=bool(g.user["audio_consent_at"]),
         channels=text_channels,
         dm_channels=dm_channels,
         members=members,
@@ -1515,24 +1681,6 @@ def save_profile_image(upload, prefix):
 @login_required
 def shop():
     database = get_db()
-    default_tags = (
-        ("Cozy", "A calm pastel community tag.", 2000, 0),
-        ("Stargazer", "For members who reach for more.", 3000, 0),
-        ("Neon", "A bright, energetic profile tag.", 4000, 0),
-        ("Premium", "Premium cosmetics — coming soon.", 5000, 1),
-    )
-    for name, description, cost, is_premium in default_tags:
-        exists = database.execute(
-            "SELECT 1 FROM shop_items WHERE name = ? AND item_type = 'tag' LIMIT 1",
-            (name,),
-        ).fetchone()
-        if exists is None:
-            database.execute(
-                "INSERT INTO shop_items (name, description, cost, is_premium) "
-                "VALUES (?, ?, ?, ?)",
-                (name, description, cost, is_premium),
-            )
-    database.commit()
     items = database.execute(
         """
         SELECT shop_items.id, shop_items.name, shop_items.emoji,
@@ -1543,7 +1691,10 @@ def shop():
                    WHERE user_shop_items.user_id = ?
                      AND user_shop_items.item_id = shop_items.id
                ) AS is_owned
-        FROM shop_items ORDER BY shop_items.item_type, shop_items.is_premium,
+        FROM shop_items
+        WHERE NOT (shop_items.item_type = 'tag' AND lower(shop_items.name)
+                   IN ('cozy', 'stargazer', 'tungtung', 'grey thinker'))
+        ORDER BY shop_items.item_type, shop_items.is_premium,
                                 shop_items.id
         """,
         (g.user["id"],),
@@ -1557,6 +1708,7 @@ def shop():
         role_badges=ROLE_BADGES,
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
+        name_gradient_colors=NAME_GRADIENT_COLORS,
     )
 
 
@@ -1880,9 +2032,14 @@ def select_shop_tag():
     if item is None:
         database.rollback()
         return jsonify(error="Shop item not found."), 404
-    if item["is_premium"]:
+    if item["item_type"] == "tag" and item["name"].casefold() in {
+        name.casefold() for name in RETIRED_TAG_NAMES
+    }:
         database.rollback()
-        return jsonify(error="Premium is coming soon."), 409
+        return jsonify(error="That tag is no longer available."), 404
+    if item["is_premium"] and not g.user["is_premium"]:
+        database.rollback()
+        return jsonify(error="This cosmetic requires Premium."), 403
     valid_style = (
         item["item_type"] == "tag"
         or (
@@ -1987,6 +2144,31 @@ def create_shop_item():
     )
     get_db().commit()
     return jsonify(id=cursor.lastrowid, name=name), 201
+
+
+@app.patch("/api/shop/items/<int:item_id>")
+@staff_required("Owner")
+def update_shop_item(item_id):
+    data = request.get_json(silent=True) or {}
+    tag_color = data.get("tag_color") if isinstance(data, dict) else None
+    if not isinstance(tag_color, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", tag_color):
+        return jsonify(error="Choose a valid tag color."), 400
+    database = get_db()
+    item = database.execute(
+        "SELECT name FROM shop_items WHERE id = ? AND item_type = 'tag'",
+        (item_id,),
+    ).fetchone()
+    if item is None:
+        return jsonify(error="Tag not found."), 404
+    database.execute(
+        "UPDATE shop_items SET tag_color = ? WHERE id = ?", (tag_color, item_id)
+    )
+    database.execute(
+        "UPDATE users SET custom_tag_color = ? WHERE custom_tag = ? COLLATE NOCASE",
+        (tag_color, item["name"]),
+    )
+    database.commit()
+    return jsonify(id=item_id, tag_color=tag_color)
 
 
 def _game_board(game):
@@ -2266,12 +2448,12 @@ def play_casino_game():
             database.rollback()
             return jsonify(error="Choose heads or tails."), 400
         outcome = secrets.choice(("heads", "tails"))
-        payout = wager * 2 if choice == outcome else 0
+        payout = wager + (wager * 4) // 5 if choice == outcome else 0
         result = {"game": game, "choice": choice, "outcome": outcome, "payout": payout}
     else:
         symbols = ("🍒", "🍋", "🔔", "⭐")
         reels = [secrets.choice(symbols) for _ in range(3)]
-        payout = wager * 5 if len(set(reels)) == 1 else wager * 2 if len(set(reels)) == 2 else 0
+        payout = wager * 4 if len(set(reels)) == 1 else wager if len(set(reels)) == 2 else 0
         result = {"game": game, "reels": reels, "payout": payout}
     if payout:
         database.execute(
@@ -2328,7 +2510,7 @@ def start_blackjack():
         if dealer_total == 21:
             payout, result = wager, "Push — your wager was returned."
         else:
-            payout = wager + (wager * 3) // 2
+            payout = wager * 2
             result = "Blackjack!"
         state["result"] = result
         if payout:
@@ -2597,8 +2779,26 @@ def make_game_move(challenge_id):
 def profile():
     if request.method == "POST":
         bio = request.form.get("bio", "").strip()
+        profile_font = request.form.get("profile_font", "modern")
+        join_message = request.form.get("join_message", "").strip()
+        profile_song = request.form.get("profile_song", "").strip()
         if len(bio) > 280:
             flash("Your bio must be 280 characters or fewer.", "error")
+        elif profile_font not in PROFILE_FONT_STYLES:
+            flash("Choose one of the available profile fonts.", "error")
+        elif g.user["is_premium"] and len(join_message) > 160:
+            flash("Join messages must be 160 characters or fewer.", "error")
+        elif g.user["is_premium"] and len(profile_song) > 500:
+            flash("Profile song links must be 500 characters or fewer.", "error")
+        elif g.user["is_premium"] and profile_song and (
+            not is_http_url(profile_song) or urlsplit(profile_song).scheme != "https"
+        ):
+            flash("Profile songs must use a valid HTTPS link.", "error")
+        elif g.user["is_premium"] and any(
+            contains_filtered_word(join_message, row["word"])
+            for row in get_db().execute("SELECT word FROM word_filters").fetchall()
+        ):
+            flash("Your join message contains a filtered word.", "error")
         else:
             database = get_db()
             avatar = save_profile_image(request.files.get("avatar"), f"avatar-{g.user['id']}")
@@ -2609,10 +2809,10 @@ def profile():
             if avatar == "large" or banner == "large":
                 flash("Images must be 5 MB or smaller.", "error")
                 return redirect(url_for("profile"))
-            updates = {"bio": bio}
-            tag_color = request.form.get("tag_color", "#a8a8a8").strip()
-            if re.fullmatch(r"#[0-9A-Fa-f]{6}", tag_color):
-                updates["custom_tag_color"] = tag_color
+            updates = {"bio": bio, "profile_font": profile_font}
+            if g.user["is_premium"]:
+                updates["join_message"] = join_message
+                updates["profile_song"] = profile_song
             if isinstance(avatar, str):
                 updates["avatar_filename"] = avatar
             if isinstance(banner, str):
@@ -2627,7 +2827,8 @@ def profile():
             return redirect(url_for("profile"))
     profile_user = get_db().execute(
         "SELECT id, username, role, bio, avatar_filename, banner_filename, "
-        "custom_tag, custom_tag_color, profile_background, name_gradient, created_at "
+        "custom_tag, custom_tag_color, profile_background, name_gradient, "
+        "profile_font, profile_song, join_message, is_premium, created_at "
         "FROM users WHERE id = ?",
         (g.user["id"],),
     ).fetchone()
@@ -2640,6 +2841,9 @@ def profile():
         role_badges=ROLE_BADGES,
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
+        name_gradient_colors=NAME_GRADIENT_COLORS,
+        profile_font_styles=PROFILE_FONT_STYLES,
+        is_premium=bool(g.user["is_premium"]),
     )
 
 
@@ -2648,30 +2852,15 @@ def profile():
 def settings():
     if request.method == "POST":
         theme_color = request.form.get("theme_color", "").strip()
-        join_message = request.form.get("join_message", "").strip()
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", theme_color):
             flash("Choose a valid accent color.", "error")
-        elif g.user["is_premium"] and len(join_message) > 160:
-            flash("Join messages must be 160 characters or fewer.", "error")
-        elif g.user["is_premium"] and any(
-            contains_filtered_word(join_message, row["word"])
-            for row in get_db().execute("SELECT word FROM word_filters").fetchall()
-        ):
-            flash("Your join message contains a filtered word.", "error")
         else:
             database = get_db()
-            if g.user["is_premium"]:
-                database.execute(
-                    "UPDATE users SET theme_color = ?, join_message = ? WHERE id = ?",
-                    (theme_color, join_message, g.user["id"]),
-                )
-                database.commit()
-            else:
-                database.execute(
-                    "UPDATE users SET theme_color = ? WHERE id = ?",
-                    (theme_color, g.user["id"]),
-                )
-                database.commit()
+            database.execute(
+                "UPDATE users SET theme_color = ? WHERE id = ?",
+                (theme_color, g.user["id"]),
+            )
+            database.commit()
             flash("Your settings have been saved.", "success")
             return redirect(url_for("settings"))
     return render_template(
@@ -2684,7 +2873,8 @@ def settings():
 def member_profile(username):
     profile_user = get_db().execute(
         "SELECT id, username, role, bio, avatar_filename, banner_filename, "
-        "custom_tag, custom_tag_color, profile_background, name_gradient, created_at "
+        "custom_tag, custom_tag_color, profile_background, name_gradient, "
+        "profile_font, profile_song, is_premium, created_at "
         "FROM users WHERE username = ? COLLATE NOCASE",
         (username,),
     ).fetchone()
@@ -2699,6 +2889,8 @@ def member_profile(username):
         role_badges=ROLE_BADGES,
         profile_background_styles=PROFILE_BACKGROUND_STYLES,
         name_gradient_styles=NAME_GRADIENT_STYLES,
+        name_gradient_colors=NAME_GRADIENT_COLORS,
+        profile_font_styles=PROFILE_FONT_STYLES,
     )
 
 
@@ -2881,7 +3073,7 @@ def get_messages():
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
-               users.name_gradient, users.is_bot,
+               users.name_gradient, users.is_bot, users.is_premium,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -3015,7 +3207,7 @@ def send_message():
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
-               users.name_gradient, users.is_bot,
+               users.name_gradient, users.is_bot, users.is_premium,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -3223,6 +3415,19 @@ def get_soundboard_events():
         (channel["id"],),
     ).fetchone()[0]
     return jsonify(events=events, latest_event_id=latest_event_id)
+
+
+@app.post("/api/audio-consent")
+@login_required
+def save_audio_consent():
+    database = get_db()
+    database.execute(
+        "UPDATE users SET audio_consent_at = COALESCE("
+        "audio_consent_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) WHERE id = ?",
+        (g.user["id"],),
+    )
+    database.commit()
+    return jsonify(saved=True)
 
 
 @app.post("/api/soundboard")
@@ -3456,7 +3661,7 @@ def get_presence():
     rows = get_db().execute(
         """
         SELECT id, username, role, avatar_filename, custom_tag,
-               custom_tag_color, name_gradient, last_seen_at
+               custom_tag_color, name_gradient, is_premium, last_seen_at
         FROM users
         WHERE banned_at IS NULL AND is_bot = 0
         ORDER BY
