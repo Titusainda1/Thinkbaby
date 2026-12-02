@@ -143,6 +143,7 @@ th {
     var(--chat-banner-bg, linear-gradient(120deg, #25304a, #283c3b));
   background-position: center, center;
   background-size: cover, cover;
+  background-repeat: no-repeat;
 }
 
 .presence-banner {
@@ -164,107 +165,110 @@ th {
 }
 
 .chat-banner-christmas-presents {
-  --chat-banner-bg: linear-gradient(120deg, #234737, #7d3540, #263b56);
+  --chat-banner-bg: url("/static/banners/christmas-presents.svg");
+  animation: bannerTwinkle 4s ease-in-out infinite alternate;
 }
 
 .chat-banner-christmas-tree {
-  --chat-banner-bg: linear-gradient(120deg, #1c4938, #143329, #314d40);
+  --chat-banner-bg: url("/static/banners/christmas-tree.svg");
+  animation: bannerTwinkle 2.8s ease-in-out infinite alternate;
+}
+
+.presence-banner.chat-banner-christmas-presents,
+.presence-banner.chat-banner-christmas-tree {
+  font-size: 0;
 }
 
 .chat-banner-banner-bikini-bubbles {
   --chat-banner-bg:
-    radial-gradient(circle at 18% 82%, #c4fbff88 0 3px, transparent 4px),
-    radial-gradient(circle at 71% 112%, #c4fbff66 0 7px, transparent 8px),
-    radial-gradient(circle at 89% 45%, #c4fbff55 0 4px, transparent 5px),
-    linear-gradient(125deg, #0d7885, #13a5a2 45%, #17647b);
-  background-size: cover, auto, 90px 110px, 130px 150px, cover;
+    radial-gradient(circle at 18% 82%, #d7ffff92 0 4px, transparent 5px),
+    radial-gradient(circle at 71% 112%, #c4fbff70 0 8px, transparent 9px),
+    url("/static/banners/bikini-bubbles.svg");
+  background-size: cover, 100px 110px, 150px 160px, cover;
   animation: riseBubbles 8s linear infinite;
 }
 
 .chat-banner-banner-jellyfish-fields {
   --chat-banner-bg:
-    radial-gradient(ellipse at 73% 36%, #ff83f077 0 8px, transparent 20px),
-    radial-gradient(ellipse at 89% 73%, #dc8aff70 0 6px, transparent 17px),
-    linear-gradient(125deg, #34215c, #792f83 55%, #3c306d);
-  background-size: cover, 150px 140px, 190px 160px, cover;
+    radial-gradient(ellipse at 73% 36%, #ff9be944 0 9%, transparent 36%),
+    radial-gradient(ellipse at 89% 73%, #dc8aff4d 0 7%, transparent 34%),
+    url("/static/banners/jellyfish-fields.svg");
+  background-size: cover, 160px 150px, 190px 170px, cover;
   animation: floatGlow 5s ease-in-out infinite alternate;
 }
 
 .chat-banner-banner-pineapple-gold {
   --chat-banner-bg:
-    repeating-linear-gradient(45deg, transparent 0 22px, #ffdb7755 23px 25px),
-    repeating-linear-gradient(-45deg, transparent 0 22px, #fff2aa33 23px 25px),
-    linear-gradient(120deg, #70421b, #b88125, #4f4a26);
-  background-size: cover, 64px 64px, 64px 64px, cover;
+    linear-gradient(110deg, transparent 18%, #fff8c455 47%, transparent 69%),
+    url("/static/banners/golden-pineapple.svg");
+  background-size: cover, 200% 100%, cover;
   animation: shimmerCaustics 7s ease-in-out infinite alternate;
 }
 
 .chat-banner-banner-mountain-town {
   --chat-banner-bg:
-    linear-gradient(155deg, transparent 0 54%, #f6f7ff 55% 62%, transparent 63%),
-    linear-gradient(25deg, transparent 0 42%, #d7e8f4 43% 55%, transparent 56%),
-    linear-gradient(180deg, #4e8db7, #a5c6db 62%, #607a78);
-  background-size: cover, 140px 100%, 180px 100%, cover;
+    radial-gradient(circle at 18% 4%, #effcffd9 0 1px, transparent 2px),
+    radial-gradient(circle at 74% 21%, #effcffb8 0 1px, transparent 2px),
+    url("/static/banners/quiet-mountain-town.svg");
+  background-size: cover, 53px 61px, 79px 71px, cover;
   animation: snowFall 7s linear infinite;
 }
 
 .chat-banner-banner-bus-stop {
   --chat-banner-bg:
-    radial-gradient(ellipse at 78% 28%, #ffd78399 0 8%, transparent 9%),
-    linear-gradient(155deg, transparent 0 63%, #173b34 64% 79%, transparent 80%),
-    linear-gradient(25deg, transparent 0 56%, #205043 57% 77%, transparent 78%),
-    linear-gradient(180deg, #c36c43, #f1a75d 52%, #423e40);
-  background-size: cover, auto, 150px 100%, 180px 100%, cover;
+    radial-gradient(circle at 13% 17%, #f4ffffd9 0 1px, transparent 2px),
+    radial-gradient(circle at 64% 32%, #f4ffffb8 0 1px, transparent 2px),
+    url("/static/banners/winter-bus-stop.svg");
+  background-size: cover, 43px 49px, 67px 57px, cover;
   animation: snowFall 9s linear infinite;
 }
 
 .chat-banner-banner-orange-parka {
   --chat-banner-bg:
-    linear-gradient(115deg, transparent 10%, #ffe6c544 35%, transparent 60%),
-    repeating-linear-gradient(0deg, #ffffff08 0 2px, transparent 3px 8px),
-    linear-gradient(120deg, #9a431f, #d36a27 48%, #6f351f);
-  background-size: cover, 200% 100%, 100% 100%, cover;
+    linear-gradient(112deg, transparent 20%, #fff0d66b 47%, transparent 68%),
+    url("/static/banners/orange-parka.svg");
+  background-size: cover, 210% 100%, cover;
   animation: parkaShimmer 5s ease-in-out infinite;
 }
 
 .chat-banner-banner-christmas-aurora {
   --chat-banner-bg:
-    radial-gradient(ellipse at 20% 5%, #34d39999 0 10%, transparent 40%),
-    radial-gradient(ellipse at 70% 0%, #22d3ee88 0 8%, transparent 42%),
-    linear-gradient(120deg, #072c31, #182e54, #282047);
-  background-size: cover, 150% 150%, 150% 150%, cover;
+    radial-gradient(ellipse at 20% 5%, #34d39969 0 10%, transparent 43%),
+    radial-gradient(ellipse at 70% 0%, #22d3ee5e 0 8%, transparent 45%),
+    url("/static/banners/north-pole-aurora.svg");
+  background-size: cover, 160% 150%, 160% 150%, cover;
   animation: auroraShift 8s ease-in-out infinite alternate;
 }
 
 .chat-banner-banner-festive-lights {
   --chat-banner-bg:
-    radial-gradient(circle at 18% 30%, #ef4444 0 2px, transparent 5px),
-    radial-gradient(circle at 47% 65%, #facc15 0 2px, transparent 5px),
-    radial-gradient(circle at 78% 28%, #22d3ee 0 2px, transparent 5px),
-    radial-gradient(circle at 90% 78%, #ef4444 0 2px, transparent 5px),
-    linear-gradient(120deg, #0b3427, #2b2638, #541f2e);
+    radial-gradient(circle at 18% 30%, #ff6a63 0 3px, transparent 6px),
+    radial-gradient(circle at 47% 65%, #ffe17c 0 3px, transparent 6px),
+    radial-gradient(circle at 78% 28%, #4fe9ee 0 3px, transparent 6px),
+    radial-gradient(circle at 90% 78%, #fb7bbb 0 3px, transparent 6px),
+    url("/static/banners/festive-lights.svg");
   background-size: cover, 90px 70px, 110px 90px, 125px 85px, 100px 100px, cover;
   animation: twinkle 2.4s ease-in-out infinite alternate;
 }
 
 .chat-banner-banner-candy-cane {
   --chat-banner-bg:
-    repeating-linear-gradient(135deg, transparent 0 26px, #ef444433 27px 34px, transparent 35px 52px),
-    linear-gradient(120deg, #3e1427, #8b2637 48%, #331a32);
+    repeating-linear-gradient(135deg, transparent 0 26px, #ef44442b 27px 34px, transparent 35px 52px),
+    url("/static/banners/peppermint-shimmer.svg");
   background-size: cover, 200% 100%, cover;
   animation: sheenSweep 5s linear infinite;
 }
 
 @keyframes riseBubbles {
-  to { background-position: center, center, 0 -110px, 20px -150px, center; }
+  to { background-position: center, 0 -110px, 20px -150px, center; }
 }
 
 @keyframes floatGlow {
-  to { background-position: 12px -8px, -10px 12px, center; filter: brightness(1.16); }
+  to { background-position: center, 12px -8px, -10px 12px, center; filter: brightness(1.16); }
 }
 
 @keyframes shimmerCaustics {
-  to { background-position: 32px 22px, -28px 30px, center; filter: brightness(1.12); }
+  to { background-position: center, -200% 0, center; filter: brightness(1.12); }
 }
 
 @keyframes snowFall {
@@ -272,19 +276,23 @@ th {
 }
 
 @keyframes parkaShimmer {
-  50% { background-position: 100% 0, center, center; }
+  50% { background-position: center, 100% 0, center; }
 }
 
 @keyframes auroraShift {
-  to { background-position: 100% 25%, 0 70%, center; filter: hue-rotate(25deg); }
+  to { background-position: center, 100% 25%, 0 70%, center; filter: hue-rotate(25deg); }
 }
 
 @keyframes twinkle {
   to { filter: brightness(1.35); }
 }
 
+@keyframes bannerTwinkle {
+  to { filter: brightness(1.14) saturate(1.1); }
+}
+
 @keyframes sheenSweep {
-  to { background-position: -200% 0, center; }
+  to { background-position: center, -200% 0, center; }
 }
 
 .reduce-motion *,

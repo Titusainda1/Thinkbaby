@@ -377,6 +377,39 @@ def close_db(_error=None):
         database.close()
 
 
+def grant_owner_entitlements(database, owner_id):
+    owner = database.execute(
+        "SELECT role, is_premium FROM users WHERE id = ?", (owner_id,)
+    ).fetchone()
+    if owner is None or owner["role"] != "Owner":
+        return
+
+    missing_item = database.execute(
+        """
+        SELECT 1 FROM shop_items
+        WHERE NOT EXISTS (
+            SELECT 1 FROM user_shop_items
+            WHERE user_shop_items.user_id = ?
+              AND user_shop_items.item_id = shop_items.id
+        )
+        LIMIT 1
+        """,
+        (owner_id,),
+    ).fetchone()
+    if owner["is_premium"] and missing_item is None:
+        return
+    database.execute(
+        "UPDATE users SET is_premium = 1 WHERE id = ?", (owner_id,)
+    )
+    database.execute(
+        """
+        INSERT OR IGNORE INTO user_shop_items (user_id, item_id)
+        SELECT ?, id FROM shop_items
+        """,
+        (owner_id,),
+    )
+
+
 def remove_white_edge_background(image):
     rgba = image.convert("RGBA")
     width, height = rgba.size
@@ -1095,6 +1128,10 @@ def init_db():
         database.execute(
             "INSERT INTO app_migrations (name) VALUES ('retired_profile_tags_v1')"
         )
+    for owner in database.execute(
+        "SELECT id FROM users WHERE role = 'Owner'"
+    ).fetchall():
+        grant_owner_entitlements(database, owner["id"])
     database.commit()
     database.execute(
         "CREATE INDEX IF NOT EXISTS messages_channel_created_idx "
@@ -1220,6 +1257,11 @@ def load_user_and_check_csrf():
                 "UPDATE users SET last_seen_at = ? WHERE id = ?",
                 (now_text, g.user["id"]),
             )
+        if g.user["role"] == "Owner":
+            grant_owner_entitlements(database, g.user["id"])
+            g.user = database.execute(
+                "SELECT * FROM users WHERE id = ?", (g.user["id"],)
+            ).fetchone()
         if became_online:
             joiner = database.execute(
                 "SELECT id, is_premium, join_message FROM users WHERE id = ?",
@@ -2302,13 +2344,14 @@ def select_shop_tag():
         (g.user["id"], item_id),
     ).fetchone()
     if owned is None:
-        purchase = database.execute(
-            "UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?",
-            (item["cost"], g.user["id"], item["cost"]),
-        )
-        if purchase.rowcount != 1:
-            database.rollback()
-            return jsonify(error="You do not have enough coins for this cosmetic."), 409
+        if g.user["role"] != "Owner":
+            purchase = database.execute(
+                "UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?",
+                (item["cost"], g.user["id"], item["cost"]),
+            )
+            if purchase.rowcount != 1:
+                database.rollback()
+                return jsonify(error="You do not have enough coins for this cosmetic."), 409
         database.execute(
             "INSERT INTO user_shop_items (user_id, item_id) VALUES (?, ?)",
             (g.user["id"], item_id),
@@ -4400,6 +4443,8 @@ def run_staff_command():
             "UPDATE users SET role=?, trial_mod_until=? WHERE id=?",
             (role, trial_mod_until, target["id"]),
         )
+        if role == "Owner":
+            grant_owner_entitlements(database, target["id"])
         database.commit()
         record_moderation_action(
             target["id"], "role", f"changed {username} to {role}"
@@ -4493,6 +4538,11 @@ def init_owners():
             "WHERE username = ? COLLATE NOCASE AND avatar_filename = ''",
             ("Titus",),
         )
+        for owner in database.execute(
+            "SELECT id FROM users WHERE username COLLATE NOCASE IN (?, ?)",
+            OWNER_USERNAMES,
+        ).fetchall():
+            grant_owner_entitlements(database, owner["id"])
         database.commit()
     except sqlite3.IntegrityError as exc:
         database.rollback()

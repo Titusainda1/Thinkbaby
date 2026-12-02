@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+  <defs>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#38c9ec"/><stop offset=".52" stop-color="#19a9cb"/><stop offset="1" stop-color="#087394"/></linearGradient>
+    <linearGradient id="ray"><stop stop-color="#f4ffff" stop-opacity=".3"/><stop offset="1" stop-color="#f4ffff" stop-opacity="0"/></linearGradient>
+    <radialGradient id="bubble"><stop offset=".55" stop-color="#eaffff" stop-opacity=".05"/><stop offset=".84" stop-color="#dcffff" stop-opacity=".35"/><stop offset="1" stop-color="#faffff" stop-opacity=".02"/></radialGradient>
+  </defs>
+  <path fill="url(#water)" d="M0 0h640v150H0z"/>
+  <path d="M76 0 185 0 95 120 22 150 0 150zm159 0h82L250 150h-68zm265 0h85L430 150h-75z" fill="url(#ray)" opacity=".55"/>
+  <path d="M0 120c64-13 91 12 148 2s107-13 157 2 91 16 141 0 118-9 194 3v23H0z" fill="#1e866f"/>
+  <path d="M0 136c57-11 110-3 158 2m326-3c57-16 96-3 156 2" fill="none" stroke="#7ee1b3" stroke-width="4" opacity=".55"/>
+  <g fill="url(#bubble)" stroke="#ddffff" stroke-opacity=".62">
+    <circle cx="88" cy="75" r="22" stroke-width="2"/><circle cx="147" cy="42" r="11"/>
+    <circle cx="247" cy="87" r="16" stroke-width="2"/><circle cx="339" cy="43" r="24" stroke-width="2"/>
+    <circle cx="413" cy="92" r="10"/><circle cx="559" cy="55" r="31" stroke-width="2"/>
+    <circle cx="604" cy="107" r="13"/><circle cx="301" cy="117" r="7"/>
+  </g>
+  <g fill="#fff" opacity=".8"><circle cx="81" cy="66" r="4"/><circle cx="332" cy="33" r="5"/><circle cx="548" cy="42" r="7"/><circle cx="241" cy="80" r="3"/></g>
+  <g fill="#73e6bd" opacity=".8"><path d="M20 146q-6-44 3-65 9 26 3 65m22 0q-5-30 7-51 8 25 3 51m540 0q-8-44 5-70 10 30 3 70"/></g>
+</svg>

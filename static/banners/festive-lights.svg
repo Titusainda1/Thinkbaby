@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+  <defs>
+    <linearGradient id="deep" x2="0" y2="1"><stop stop-color="#143c49"/><stop offset=".62" stop-color="#174e47"/><stop offset="1" stop-color="#243d48"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <path fill="url(#deep)" d="M0 0h640v150H0z"/>
+  <path d="M0 27c100 35 176-31 272 5s184 28 368-6" fill="none" stroke="#142c36" stroke-width="4"/>
+  <path d="M0 27c100 35 176-31 272 5s184 28 368-6" fill="none" stroke="#a9d8b8" stroke-width="2" stroke-dasharray="3 8"/>
+  <g filter="url(#glow)" opacity=".6"><circle cx="73" cy="41" r="9" fill="#ff655f"/><circle cx="171" cy="37" r="9" fill="#ffd66e"/><circle cx="267" cy="36" r="9" fill="#6fe5e5"/><circle cx="365" cy="45" r="9" fill="#ff78b6"/><circle cx="466" cy="40" r="9" fill="#ffd66e"/><circle cx="567" cy="31" r="9" fill="#6fe5e5"/></g>
+  <g stroke="#c7e9c2" stroke-width="2">
+    <path d="M73 40v10m98-14v10m96-12v10m98-2v10m101-12v10m101-19v10"/>
+  </g>
+  <g stroke="#fff5c3" stroke-width="2">
+    <circle cx="73" cy="55" r="7" fill="#ff655f"/><circle cx="171" cy="51" r="7" fill="#ffd66e"/><circle cx="267" cy="50" r="7" fill="#6fe5e5"/>
+    <circle cx="365" cy="59" r="7" fill="#ff78b6"/><circle cx="466" cy="54" r="7" fill="#ffd66e"/><circle cx="567" cy="45" r="7" fill="#6fe5e5"/>
+  </g>
+  <path d="M0 127c98-16 154 12 247 1s183-10 251 2 106 3 142-1v21H0z" fill="#286d5a"/>
+  <g fill="#76d4a0"><path d="M33 150q-8-37 7-54 13 27 5 54m39 0q-4-30 11-43 12 22 5 43m449 0q-11-34 7-56 14 30 8 56"/></g>
+</svg>

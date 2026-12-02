@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+  <defs>
+    <linearGradient id="night" x2="0" y2="1"><stop stop-color="#082b43"/><stop offset=".65" stop-color="#174f63"/><stop offset="1" stop-color="#193b50"/></linearGradient>
+    <linearGradient id="wave"><stop stop-color="#33e6b2" stop-opacity=".05"/><stop offset=".45" stop-color="#73ffd1" stop-opacity=".65"/><stop offset="1" stop-color="#8f8aff" stop-opacity=".08"/></linearGradient>
+  </defs>
+  <path fill="url(#night)" d="M0 0h640v150H0z"/>
+  <path d="M-20 79C84 20 141 23 217 65s125 35 205-12 156-37 246 8v55c-94-48-156-45-233-2s-142 45-220 0S76 69-20 132z" fill="url(#wave)"/>
+  <path d="M0 121 66 84l58 37 75-50 67 52 91-48 61 46 79-63 72 61 71-33v64H0z" fill="#244957"/>
+  <path d="M0 138c91-13 140 7 236 0s135-11 207 2 123-6 197-1v11H0z" fill="#79c9ba" opacity=".55"/>
+  <g fill="#edffff"><circle cx="47" cy="32" r="2"/><circle cx="135" cy="54" r="2"/><circle cx="291" cy="24" r="3"/><circle cx="389" cy="48" r="2"/><circle cx="573" cy="30" r="3"/></g>
+  <g fill="#8fe0bc"><path d="M25 150q-8-32 6-47 11 22 5 47m42 0q-7-25 7-39 10 20 5 39m479 0q-7-32 8-53 12 26 6 53"/></g>
+</svg>

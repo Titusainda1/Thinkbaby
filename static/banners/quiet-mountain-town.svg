@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+  <defs>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#487b9a"/><stop offset=".58" stop-color="#556b7c"/><stop offset="1" stop-color="#263d4d"/></linearGradient>
+    <linearGradient id="stone" x2="0" y2="1"><stop stop-color="#94a7ae"/><stop offset="1" stop-color="#435864"/></linearGradient>
+    <pattern id="rock" width="32" height="22" patternUnits="userSpaceOnUse"><path d="M2 5h10m5 7h12M6 19h8" stroke="#d3e2e4" stroke-opacity=".16" stroke-width="2"/></pattern>
+  </defs>
+  <path fill="url(#water)" d="M0 0h640v150H0z"/>
+  <path d="M0 26c100-13 142 6 226-7s143-9 206 4 131 7 208-4" fill="none" stroke="#d6e9f4" stroke-width="2" opacity=".26"/>
+  <path fill="#334b57" d="M0 112 74 77l42 35 81-54 74 55 70-41 74 40 77-63 81 63 67-35v73H0z"/>
+  <g stroke="#c9d7da" stroke-width="2">
+    <path d="M105 73 143 37l40 36v62h-78z" fill="url(#stone)"/>
+    <path d="M244 83 283 47l40 36v52h-79z" fill="#72868d"/>
+    <path d="M413 70 455 31l43 39v65h-85z" fill="#82949a"/>
+    <path d="m105 73 38-36 40 36M244 83l39-36 40 36m90-13 42-39 43 39" fill="none" stroke="#d5e0df" stroke-width="4"/>
+  </g>
+  <g fill="#f3d89a"><rect x="122" y="88" width="12" height="16" rx="2"/><rect x="153" y="87" width="12" height="16" rx="2"/><rect x="261" y="94" width="12" height="15" rx="2"/><rect x="294" y="94" width="12" height="15" rx="2"/><rect x="432" y="84" width="13" height="17" rx="2"/><rect x="466" y="84" width="13" height="17" rx="2"/></g>
+  <path d="M0 132c71-20 131 3 202 7 76 4 118-10 189-4s145 1 249-10v25H0z" fill="#597d73"/>
+  <g fill="#83b79c"><path d="M26 150q-8-28 7-49 14 25 6 49m25 0q-4-25 12-38 12 20 7 38m514 0q-9-33 9-51 14 25 8 51"/></g>
+  <g fill="#e2f5fc" opacity=".75"><circle cx="60" cy="37" r="2"/><circle cx="357" cy="25" r="3"/><circle cx="554" cy="51" r="2"/></g>
+</svg>

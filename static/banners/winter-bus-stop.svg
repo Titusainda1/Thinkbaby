@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#70b5d5"/><stop offset=".58" stop-color="#456d91"/><stop offset="1" stop-color="#1b374f"/></linearGradient>
+    <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#f5ffff"/><stop offset="1" stop-color="#b7e5f1"/></linearGradient>
+    <pattern id="flakes" width="36" height="33" patternUnits="userSpaceOnUse"><circle cx="9" cy="8" r="1.5" fill="#fff"/><path d="M27 20v8m-4-4h8m-6.8-2.8 5.6 5.6m0-5.6-5.6 5.6" stroke="#fff" stroke-width="1"/></pattern>
+  </defs>
+  <path fill="url(#ice)" d="M0 0h640v150H0z"/>
+  <path d="M0 121c91-15 148 2 236-4s158 14 237 0 115-4 167 2v31H0z" fill="url(#snow)"/>
+  <path d="M0 0h640v150H0z" fill="url(#flakes)" opacity=".68"/>
+  <g transform="translate(440 23)">
+    <path d="M57 18v100" stroke="#c9e6ef" stroke-width="6"/>
+    <rect x="17" y="11" width="83" height="39" rx="7" fill="#e9f8f8" stroke="#bce3eb" stroke-width="3"/>
+    <path d="M30 23h56m-56 12h38" stroke="#5793af" stroke-width="4" stroke-linecap="round"/>
+    <path d="M18 117h82" stroke="#28465c" stroke-width="5"/>
+  </g>
+  <g transform="translate(535 95)" fill="none" stroke="#e9f8fa" stroke-width="5" stroke-linecap="round">
+    <path d="M0 0h67m-60 0v28m52-28v28M2 28h59"/>
+  </g>
+  <path d="M0 138c62-9 110 0 156 8m170-6c47-13 81-4 118 3" fill="none" stroke="#78b8cf" stroke-width="4"/>
+  <g fill="#e3ffff" opacity=".8"><circle cx="88" cy="37" r="8"/><circle cx="220" cy="73" r="4"/><circle cx="354" cy="32" r="6"/><circle cx="385" cy="93" r="3"/></g>
+</svg>

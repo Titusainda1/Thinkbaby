@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 import app as thinkbaby
 from PIL import Image
@@ -343,6 +344,28 @@ class CommunityFeaturesTest(unittest.TestCase):
             self.assertIn(b"chat-banner-" + banner.encode(), styles.data)
         self.assertIn(b".reduce-motion", styles.data)
         styles.close()
+        for artwork in (
+            "christmas-presents.svg",
+            "christmas-tree.svg",
+            "bikini-bubbles.svg",
+            "jellyfish-fields.svg",
+            "golden-pineapple.svg",
+            "quiet-mountain-town.svg",
+            "winter-bus-stop.svg",
+            "orange-parka.svg",
+            "north-pole-aurora.svg",
+            "festive-lights.svg",
+            "peppermint-shimmer.svg",
+        ):
+            response = self.client.get(f"/static/banners/{artwork}")
+            self.assertEqual(response.status_code, 200, artwork)
+            self.assertIn(b"<svg", response.data, artwork)
+            self.assertEqual(
+                ElementTree.fromstring(response.data).tag,
+                "{http://www.w3.org/2000/svg}svg",
+                artwork,
+            )
+            response.close()
 
     def test_christmas_tag_rename_migration_updates_equipped_tag(self):
         with thinkbaby.app.app_context():
@@ -376,10 +399,11 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(old_names, 0)
 
     def test_christmas_name_color_is_1000_coins_and_chat_banners_only_affect_presence(self):
+        member_client = self.create_member_client()
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
             database.execute(
-                "UPDATE users SET coins = 1000 WHERE id = ?", (self.owner_id,)
+                "UPDATE users SET coins = 1000 WHERE id = ?", (self.member_id,)
             )
             name_color_id = database.execute(
                 "SELECT id FROM shop_items WHERE item_type = 'name_gradient' "
@@ -391,10 +415,10 @@ class CommunityFeaturesTest(unittest.TestCase):
             ).fetchone()["id"]
             database.commit()
 
-        name_color = self.client.post(
+        name_color = member_client.post(
             "/api/shop/select",
             json={"item_id": name_color_id},
-            headers={"X-CSRF-Token": "test-csrf-token"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
         )
         self.assertEqual(name_color.status_code, 200)
         self.assertEqual(name_color.get_json()["coins"], 0)
@@ -402,35 +426,37 @@ class CommunityFeaturesTest(unittest.TestCase):
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
             database.execute(
-                "UPDATE users SET coins = 1000 WHERE id = ?", (self.owner_id,)
+                "UPDATE users SET coins = 1000 WHERE id = ?", (self.member_id,)
             )
             database.commit()
-        banner = self.client.post(
+        banner = member_client.post(
             "/api/shop/select",
             json={"item_id": banner_id},
-            headers={"X-CSRF-Token": "test-csrf-token"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
         )
         self.assertEqual(banner.status_code, 200)
-        presence = self.client.get("/api/presence").get_json()["users"]
-        owner = next(member for member in presence if member["id"] == self.owner_id)
-        self.assertEqual(owner["chat_banner"], "christmas-tree")
-        self.assertNotIn(b"christmas-tree", self.client.get("/members/Titus").data)
+        presence = member_client.get("/api/presence").get_json()["users"]
+        member = next(item for item in presence if item["id"] == self.member_id)
+        self.assertEqual(member["chat_banner"], "christmas-tree")
+        self.assertNotIn(
+            b"christmas-tree", member_client.get("/members/MemberOne").data
+        )
         self.assertIn(b"chatBannerEmojis", self.client.get("/").data)
         self.assertIn(b"chatBannerStyles", self.client.get("/").data)
         self.assertEqual(
-            self.client.post(
+            member_client.post(
                 "/api/shop/unequip",
                 json={"item_type": "chat_banner"},
-                headers={"X-CSRF-Token": "test-csrf-token"},
+                headers={"X-CSRF-Token": "member-csrf-token"},
             ).status_code,
             200,
         )
-        owner = next(
-            member
-            for member in self.client.get("/api/presence").get_json()["users"]
-            if member["id"] == self.owner_id
+        member = next(
+            item
+            for item in member_client.get("/api/presence").get_json()["users"]
+            if item["id"] == self.member_id
         )
-        self.assertEqual(owner["chat_banner"], "")
+        self.assertEqual(member["chat_banner"], "")
 
     def test_homepage_has_no_duplicate_top_navigation_or_browse_together_copy(self):
         page = self.client.get("/")
@@ -1031,14 +1057,14 @@ class CommunityFeaturesTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["tag"], "Cloud")
-        self.assertTrue(response.get_json()["purchased"])
-        self.assertEqual(response.get_json()["coins"], 0)
+        self.assertFalse(response.get_json()["purchased"])
+        self.assertEqual(response.get_json()["coins"], 50)
         equipped = self.client.post(
             "/api/shop/select",
             json={"item_id": item_id},
             headers={"X-CSRF-Token": "test-csrf-token"},
         )
-        self.assertEqual(equipped.get_json()["coins"], 0)
+        self.assertEqual(equipped.get_json()["coins"], 50)
         self.assertFalse(equipped.get_json()["purchased"])
         removed = self.client.post(
             "/api/shop/unequip",
@@ -1052,7 +1078,38 @@ class CommunityFeaturesTest(unittest.TestCase):
             ).fetchone()["custom_tag"]
         self.assertEqual(tag, "")
 
-    def test_owner_can_buy_and_equip_profile_cosmetics(self):
+    def test_owner_has_premium_and_all_shop_items_without_spending_coins(self):
+        page = self.client.get("/shop")
+        self.assertEqual(page.status_code, 200)
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            owner = database.execute(
+                "SELECT is_premium FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()
+            item_count = database.execute(
+                "SELECT COUNT(*) FROM shop_items"
+            ).fetchone()[0]
+            owned_count = database.execute(
+                "SELECT COUNT(*) FROM user_shop_items WHERE user_id = ?",
+                (self.owner_id,),
+            ).fetchone()[0]
+            premium_item_id = database.execute(
+                "SELECT id FROM shop_items "
+                "WHERE item_type = 'name_gradient' AND style_key = 'ruby'"
+            ).fetchone()["id"]
+        self.assertEqual(owner["is_premium"], 1)
+        self.assertEqual(owned_count, item_count)
+
+        equipped = self.client.post(
+            "/api/shop/select",
+            json={"item_id": premium_item_id},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(equipped.status_code, 200)
+        self.assertEqual(equipped.get_json()["coins"], 0)
+        self.assertEqual(equipped.get_json()["style_key"], "ruby")
+
+    def test_owner_can_equip_profile_cosmetics(self):
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
             database.execute(
@@ -1494,27 +1551,28 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertIsNotNone(saved)
 
     def test_premium_name_colors_are_locked_until_premium_is_active(self):
+        member_client = self.create_member_client()
         with thinkbaby.app.app_context():
             database = thinkbaby.get_db()
             item_id = database.execute(
                 "SELECT id FROM shop_items "
                 "WHERE item_type = 'name_gradient' AND style_key = 'ruby'"
             ).fetchone()["id"]
-        denied = self.client.post(
+        denied = member_client.post(
             "/api/shop/select",
             json={"item_id": item_id},
-            headers={"X-CSRF-Token": "test-csrf-token"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
         )
         self.assertEqual(denied.status_code, 403)
         with thinkbaby.app.app_context():
             thinkbaby.get_db().execute(
-                "UPDATE users SET is_premium = 1 WHERE id = ?", (self.owner_id,)
+                "UPDATE users SET is_premium = 1 WHERE id = ?", (self.member_id,)
             )
             thinkbaby.get_db().commit()
-        allowed = self.client.post(
+        allowed = member_client.post(
             "/api/shop/select",
             json={"item_id": item_id},
-            headers={"X-CSRF-Token": "test-csrf-token"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
         )
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed.get_json()["style_key"], "ruby")
@@ -1757,10 +1815,11 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual(count, 1)
 
     def test_premium_page_explains_checkout_is_not_configured(self):
+        member = self.create_member_client()
         with patch.object(thinkbaby.stripe, "api_key", None), patch.object(
             thinkbaby, "STRIPE_PRICE_ID", None
         ):
-            response = self.client.get("/premium/")
+            response = member.get("/premium/")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Custom join message", response.data)
@@ -1774,7 +1833,7 @@ class CommunityFeaturesTest(unittest.TestCase):
             with patch.object(
                 thinkbaby, "STRIPE_PRICE_ID", "price_test_placeholder"
             ):
-                configured = self.client.get("/premium/")
+                configured = member.get("/premium/")
         self.assertIn(b"Continue to secure checkout", configured.data)
         self.assertIn(b'action="/premium/checkout"', configured.data)
 
