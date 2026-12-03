@@ -287,7 +287,19 @@ CHAT_BANNER_ITEMS.update({
     "banner-christmas-aurora": ("North Pole Aurora", ""),
     "banner-festive-lights": ("Twinkling Holiday Lights", ""),
     "banner-candy-cane": ("Peppermint Shimmer", ""),
+    "banner-category-5-hurricane": ("Category 5 Hurricane", ""),
+    "banner-supercell-thunderstorm": ("Supercell Thunderstorm", ""),
+    "banner-blizzard-whiteout": ("Blizzard Whiteout", ""),
+    "banner-golden-hour-sunshine": ("Golden Hour Sunshine", ""),
+    "banner-midnight-drizzle": ("Midnight Drizzle", ""),
 })
+CHAT_BANNER_COSTS = {
+    "banner-category-5-hurricane": 5000,
+    "banner-supercell-thunderstorm": 4500,
+    "banner-blizzard-whiteout": 3500,
+    "banner-golden-hour-sunshine": 2800,
+    "banner-midnight-drizzle": 2000,
+}
 CHAT_BANNER_STYLES = frozenset(CHAT_BANNER_ITEMS)
 PROFILE_FONT_STYLES = {
     "bubble": '"Comic Sans MS", "Trebuchet MS", sans-serif',
@@ -1088,16 +1100,18 @@ def init_db():
             ),
         )
     for style_key, (name, emoji) in CHAT_BANNER_ITEMS.items():
+        cost = CHAT_BANNER_COSTS.get(style_key, 1000)
         database.execute(
             """
             INSERT OR IGNORE INTO shop_items
                 (name, emoji, description, cost, is_premium, item_type, style_key)
-            VALUES (?, ?, ?, 1000, 0, 'chat_banner', ?)
+            VALUES (?, ?, ?, ?, 0, 'chat_banner', ?)
             """,
             (
                 name,
                 emoji,
                 "A banner displayed only on your live profile in chat.",
+                cost,
                 style_key,
             ),
         )

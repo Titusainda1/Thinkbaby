@@ -84,7 +84,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
   <script defer src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
 </head>
-<body>
+<body class="shop-page">
   <script>
     if (localStorage.getItem("thinkbaby_reduce_motion") === "true") {
       document.body.classList.add("reduce-motion");
@@ -109,13 +109,17 @@
     </div>
     {% if role_rank >= 5 %}
     <form class="owner-tools" id="tag-form">
-      <strong>{{ icon("shield") }} Owner tag creator</strong>
-      <input name="name" placeholder="Tag name" maxlength="30" required>
-      <input name="description" placeholder="Description" maxlength="160">
-      <input name="cost" type="number" min="2000" max="5000" value="2500" placeholder="Cost in coins" required>
-      <input name="tag_color" type="color" value="#a8a8a8" aria-label="Tag color">
-      <label><input name="is_premium" type="checkbox"> Premium</label>
-      <button type="submit">Add customizable tag</button>
+      <details class="tag-creator">
+        <summary>{{ icon("shield") }} Custom tag creator <span>Owner tools</span></summary>
+        <div class="tag-creator-fields">
+          <input name="name" placeholder="Tag name" maxlength="30" required>
+          <input name="description" placeholder="Description" maxlength="160">
+          <input name="cost" type="number" min="2000" max="5000" value="2500" placeholder="Cost in coins" required>
+          <input name="tag_color" type="color" value="#a8a8a8" aria-label="Tag color">
+          <label><input name="is_premium" type="checkbox"> Premium</label>
+          <button type="submit">Add customizable tag</button>
+        </div>
+      </details>
     </form>
     {% endif %}
     <section class="shop-tools" aria-label="Filter shop items">
@@ -146,9 +150,32 @@
       <button class="shop-section" type="button" data-shop-section="country_flag" aria-pressed="false">Country Flags</button>
     </nav>
     <p class="shop-count" id="shop-count" aria-live="polite"></p>
-    <section class="grid" id="shop-grid">
+    <section class="shop-catalog" id="shop-grid" aria-label="Shop items">
+      <div class="shop-category-list" id="shop-categories" hidden>
+        <section class="shop-category" data-category="chat_banner">
+          <h2 class="shop-category-heading">Profile Banners <span data-category-count>0</span></h2>
+          <div class="grid shop-category-grid" data-category-grid="chat_banner"></div>
+        </section>
+        <section class="shop-category" data-category="background">
+          <h2 class="shop-category-heading">Profile Backgrounds <span data-category-count>0</span></h2>
+          <div class="grid shop-category-grid" data-category-grid="background"></div>
+        </section>
+        <section class="shop-category" data-category="name_gradient">
+          <h2 class="shop-category-heading">Name Colors <span data-category-count>0</span></h2>
+          <div class="grid shop-category-grid" data-category-grid="name_gradient"></div>
+        </section>
+        <section class="shop-category" data-category="country_flag">
+          <h2 class="shop-category-heading">Country Flags <span data-category-count>0</span></h2>
+          <div class="grid shop-category-grid" data-category-grid="country_flag"></div>
+        </section>
+        <section class="shop-category" data-category="tag">
+          <h2 class="shop-category-heading">Tags <span data-category-count>0</span></h2>
+          <div class="grid shop-category-grid" data-category-grid="tag"></div>
+        </section>
+      </div>
+      <div class="grid" id="shop-results-grid">
       {% for item in items %}
-      <article class="item {% if item['is_premium'] %}premium{% endif %}"
+      <article class="item {% if item['is_premium'] %}premium{% endif %}{% if item['cost'] >= 4000 %} mythic-item{% endif %}"
         data-name="{{ item['name']|lower }}"
         data-description="{{ item['description']|lower }}"
         data-type="{{ item['item_type'] }}"
@@ -192,13 +219,21 @@
         {% endif %}
       </article>
       {% endfor %}
+      </div>
     </section>
   </main>
   <script>
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const error = document.getElementById("shop-error");
     const grid = document.getElementById("shop-grid");
-    const cards = [...grid.querySelectorAll(".item")];
+    const resultsGrid = document.getElementById("shop-results-grid");
+    const categories = document.getElementById("shop-categories");
+    const categorySections = [...categories.querySelectorAll(".shop-category")];
+    const categoryGrids = new Map(
+      [...categories.querySelectorAll("[data-category-grid]")]
+        .map((categoryGrid) => [categoryGrid.dataset.categoryGrid, categoryGrid])
+    );
+    const cards = [...resultsGrid.querySelectorAll(".item")];
     const search = document.getElementById("shop-search");
     const sort = document.getElementById("shop-sort");
     const ownedOnly = document.getElementById("shop-owned");
@@ -241,7 +276,20 @@
         if (sort.value === "name") return a.dataset.name.localeCompare(b.dataset.name);
         return initialOrder.get(a) - initialOrder.get(b);
       });
-      visible.forEach((card) => grid.append(card));
+      const groupedView = activeSection === "all";
+      categories.hidden = !groupedView;
+      resultsGrid.hidden = groupedView;
+      visible.forEach((card) => {
+        const target = groupedView ? categoryGrids.get(card.dataset.section) : resultsGrid;
+        if (!target) throw new Error(`Unknown shop category: ${card.dataset.section}`);
+        target.append(card);
+      });
+      categorySections.forEach((section) => {
+        const categoryGrid = section.querySelector(".shop-category-grid");
+        const visibleCount = categoryGrid.querySelectorAll(".item:not([hidden])").length;
+        section.hidden = groupedView && visibleCount === 0;
+        section.querySelector("[data-category-count]").textContent = String(visibleCount);
+      });
       count.textContent = `${visible.length} of ${cards.length} items`;
       let empty = grid.querySelector(".empty-results");
       if (!visible.length && !empty) {

@@ -259,8 +259,19 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertNotIn(b"Christmas: Reindeer", page.data)
         self.assertIn(b"Christmas Glow Name", page.data)
         self.assertIn(b"Profile banners", page.data)
+        self.assertIn(b"Profile Backgrounds", page.data)
         self.assertIn(b"Country Flags", page.data)
         self.assertIn(b"Name colors", page.data)
+        self.assertIn(b"Tags", page.data)
+        self.assertIn(b'<details class="tag-creator">', page.data)
+        for banner_name in (
+            "Category 5 Hurricane",
+            "Supercell Thunderstorm",
+            "Blizzard Whiteout",
+            "Golden Hour Sunshine",
+            "Midnight Drizzle",
+        ):
+            self.assertIn(banner_name.encode(), page.data)
         self.assertIn(b'data-shop-section="country_flag"', page.data)
         self.assertIn(b'data-section="country_flag"', page.data)
         self.assertIn(b"circle-flags:", page.data)
@@ -286,9 +297,33 @@ class CommunityFeaturesTest(unittest.TestCase):
             banner_count = database.execute(
                 "SELECT COUNT(*) FROM shop_items WHERE item_type = 'chat_banner'"
             ).fetchone()[0]
+            weather_banner_prices = {
+                row["style_key"]: row["cost"]
+                for row in database.execute(
+                    "SELECT style_key, cost FROM shop_items "
+                    "WHERE item_type = 'chat_banner' AND style_key IN (?, ?, ?, ?, ?)",
+                    (
+                        "banner-category-5-hurricane",
+                        "banner-supercell-thunderstorm",
+                        "banner-blizzard-whiteout",
+                        "banner-golden-hour-sunshine",
+                        "banner-midnight-drizzle",
+                    ),
+                ).fetchall()
+            }
         self.assertEqual(christmas_tags, 15)
         self.assertEqual(premium_colors, 15)
         self.assertEqual(banner_count, len(thinkbaby.CHAT_BANNER_ITEMS))
+        self.assertEqual(
+            weather_banner_prices,
+            {
+                "banner-category-5-hurricane": 5000,
+                "banner-supercell-thunderstorm": 4500,
+                "banner-blizzard-whiteout": 3500,
+                "banner-golden-hour-sunshine": 2800,
+                "banner-midnight-drizzle": 2000,
+            },
+        )
         self.assertEqual(
             thinkbaby.CHAT_BANNER_FLAG_CODES,
             ("US", "CA", "GB", "AU", "NZ", "FR", "DE", "IT", "ES", "JP",
@@ -340,8 +375,25 @@ class CommunityFeaturesTest(unittest.TestCase):
             "banner-christmas-aurora",
             "banner-festive-lights",
             "banner-candy-cane",
+            "banner-category-5-hurricane",
+            "banner-supercell-thunderstorm",
+            "banner-blizzard-whiteout",
+            "banner-golden-hour-sunshine",
+            "banner-midnight-drizzle",
         ):
             self.assertIn(b"chat-banner-" + banner.encode(), styles.data)
+        for animation in (
+            "hurricaneDrift",
+            "hurricaneVortex",
+            "supercellCloudRoll",
+            "lightningFlash",
+            "blizzardSquall",
+            "sunshineCloudDrift",
+            "sunbeamRotate",
+            "midnightRain",
+            "drizzleRipple",
+        ):
+            self.assertIn(f"@keyframes {animation}".encode(), styles.data)
         self.assertIn(b".reduce-motion", styles.data)
         styles.close()
         for artwork in (
