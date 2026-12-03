@@ -318,3 +318,212 @@ th {
     overflow: visible;
   }
 }
+
+body.community-page {
+  position: relative;
+  isolation: isolate;
+  background-color: #060b1c;
+}
+
+body.community-page::before {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(6, 11, 28, 0.35), rgba(6, 11, 28, 0.35)),
+    url("/static/bikini-bottom-christmas.png");
+  background-position: center;
+  background-size: cover;
+  content: "";
+  pointer-events: none;
+}
+
+#snowfall {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#snowfall canvas {
+  display: block;
+  pointer-events: none !important;
+}
+
+.community-page .topbar,
+.community-page .community-panel,
+.community-page .chat-panel,
+.community-page .people-panel {
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  background: rgba(10, 16, 36, 0.72);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.community-page .topbar {
+  position: relative;
+  z-index: 2;
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+}
+
+.community-page .announcement,
+.community-page .layout,
+.community-page > footer {
+  position: relative;
+  z-index: 2;
+}
+
+.community-page .announcement {
+  border-color: rgba(139, 92, 246, 0.2);
+  color: #d7e5ff;
+  background: rgba(10, 16, 36, 0.48);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.community-page .layout {
+  isolation: isolate;
+}
+
+.community-page .brand-name {
+  color: #fff7db;
+  text-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
+}
+
+.community-page .message-text {
+  border-color: rgba(139, 92, 246, 0.16);
+  background: rgba(15, 23, 48, 0.88);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.community-page .message-text:hover {
+  border-color: rgba(56, 189, 248, 0.4);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.08);
+}
+
+@keyframes bioluminescentPulse {
+  0%, 100% {
+    border-color: rgba(139, 92, 246, 0.72);
+    box-shadow: 0 0 10px rgba(139, 92, 246, 0.32), 0 0 22px rgba(139, 92, 246, 0.12);
+  }
+  50% {
+    border-color: rgba(56, 189, 248, 0.78);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.38), 0 0 24px rgba(56, 189, 248, 0.14);
+  }
+}
+
+.community-page .send-button,
+.community-page .logout,
+.community-page .sidebar-tab[aria-selected="true"] {
+  border: 1px solid rgba(139, 92, 246, 0.58);
+  animation: bioluminescentPulse 3.4s ease-in-out infinite;
+}
+
+.community-page .send-button {
+  background: linear-gradient(135deg, #6d4bd1, #1689b4);
+}
+
+.community-page .logout {
+  color: #f3edff;
+  background: rgba(15, 23, 48, 0.78);
+}
+
+.community-page .sidebar-tab[aria-selected="true"] {
+  color: #fff;
+  background: linear-gradient(115deg, rgba(109, 75, 209, 0.85), rgba(22, 137, 180, 0.78));
+}
+
+.community-page .wallet-pill {
+  border-color: rgba(251, 191, 36, 0.68);
+  color: #fde68a;
+  background-color: rgba(35, 29, 34, 0.82);
+  background-image: linear-gradient(110deg, transparent 30%, rgba(251, 191, 36, 0.18) 50%, transparent 70%);
+  background-size: 250% 100%;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.16);
+  animation: walletShimmer 4.5s ease-in-out infinite;
+}
+
+@keyframes walletShimmer {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0 0; }
+}
+
+.community-page .chat-input:focus {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(rgba(15, 23, 48, 0.96), rgba(15, 23, 48, 0.96)) padding-box,
+    repeating-linear-gradient(135deg, #ef4444 0 6px, #f8fafc 6px 12px) border-box;
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.38), 0 0 18px rgba(251, 191, 36, 0.28);
+}
+
+.community-page .message-role.owner,
+.community-page .role-pill.owner {
+  border-color: rgba(251, 191, 36, 0.8);
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.14);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.18);
+}
+
+.community-page .message-role.trial-mod,
+.community-page .role-pill.trial-mod {
+  border-color: rgba(56, 189, 248, 0.68);
+  color: #bae6fd;
+  background: linear-gradient(120deg, rgba(56, 189, 248, 0.14), rgba(139, 92, 246, 0.18));
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.12);
+}
+
+.community-page .message-role.moderator,
+.community-page .role-pill.moderator {
+  border-color: rgba(139, 92, 246, 0.72);
+  color: #ddd6fe;
+  background: linear-gradient(120deg, rgba(139, 92, 246, 0.18), rgba(56, 189, 248, 0.12));
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.16);
+}
+
+.community-page .people-heading {
+  color: #c4b5fd;
+}
+
+.community-page .presence-row.online .presence-dot {
+  background: #10b981;
+  box-shadow: 0 0 9px rgba(16, 185, 129, 0.72);
+}
+
+.community-page .presence-row.offline .presence-dot {
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.48);
+}
+
+.community-page .site-tab-count {
+  color: #fff;
+  background: #ef4444;
+  box-shadow: 0 0 9px rgba(239, 68, 68, 0.46);
+}
+
+.community-page * {
+  scrollbar-color: rgba(139, 92, 246, 0.72) rgba(10, 16, 36, 0.55);
+  scrollbar-width: thin;
+}
+
+.community-page *::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.community-page *::-webkit-scrollbar-track {
+  background: rgba(10, 16, 36, 0.55);
+}
+
+.community-page *::-webkit-scrollbar-thumb {
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8b5cf6, #38bdf8);
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.42);
+}
+
+.community-page *::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #a78bfa, #7dd3fc);
+}

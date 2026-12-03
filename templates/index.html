@@ -278,14 +278,16 @@
     }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
+  <script defer src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
   <script defer src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
 </head>
-<body>
+<body class="community-page">
   <script>
     if (localStorage.getItem("thinkbaby_reduce_motion") === "true") {
       document.body.classList.add("reduce-motion");
     }
   </script>
+  <div id="snowfall" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="/">
       <span class="brand-mark-wrap"><img class="brand-mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt=""></span>
@@ -843,6 +845,9 @@
       }
       const role = document.createElement("span");
       role.className = `message-role${message.is_bot ? " bot" : ""}`;
+      if (message.role === "Owner") role.classList.add("owner");
+      if (message.role === "Trial Mod") role.classList.add("trial-mod");
+      if (message.role === "Moderator") role.classList.add("moderator");
       role.textContent = message.is_bot
         ? "BOT"
         : `${message.role_badge ? message.role_badge + " " : ""}${message.role}`;
@@ -1768,6 +1773,39 @@
           refreshPresence();
         });
       }
+    });
+  </script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      if (document.body.classList.contains("reduce-motion") ||
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (!window.tsParticles) {
+        console.error("Snowfall could not start because tsParticles did not load.");
+        return;
+      }
+      window.tsParticles.load("snowfall", {
+        fullScreen: { enable: false },
+        fpsLimit: 30,
+        detectRetina: true,
+        particles: {
+          number: { value: 55, density: { enable: true, area: 1000 } },
+          color: { value: "#f8fafc" },
+          opacity: { value: { min: 0.2, max: 0.65 } },
+          size: { value: { min: 1, max: 3 } },
+          move: {
+            enable: true,
+            direction: "bottom",
+            speed: { min: 0.35, max: 1.1 },
+            straight: true,
+            outModes: { default: "out" }
+          }
+        },
+        interactivity: {
+          events: { onHover: { enable: false }, onClick: { enable: false } }
+        }
+      }).catch((error) => {
+        console.error("Snowfall could not be initialized.", error);
+      });
     });
   </script>
   <footer style="padding:18px;text-align:center;font-size:12px"><a href="{{ url_for('licenses') }}">Licenses, warranty, and source code</a></footer>
