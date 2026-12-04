@@ -382,20 +382,31 @@ class CommunityFeaturesTest(unittest.TestCase):
             "banner-midnight-drizzle",
         ):
             self.assertIn(b"chat-banner-" + banner.encode(), styles.data)
-        for animation in (
-            "hurricaneDrift",
-            "hurricaneVortex",
-            "supercellCloudRoll",
-            "lightningFlash",
-            "blizzardSquall",
-            "sunshineCloudDrift",
-            "sunbeamRotate",
-            "midnightRain",
-            "drizzleRipple",
-        ):
-            self.assertIn(f"@keyframes {animation}".encode(), styles.data)
+        self.assertIn(b".weather-cloud-layer", styles.data)
+        self.assertIn(b".weather-banner-canvas", styles.data)
+        self.assertIn(b".weather-gpu-canvas", styles.data)
         self.assertIn(b".reduce-motion", styles.data)
         styles.close()
+
+        renderer = self.client.get("/static/weather-banners.js")
+        self.assertEqual(renderer.status_code, 200)
+        for renderer_feature in (
+            "new IntersectionObserver",
+            "THREE.WebGLRenderer",
+            "hurricaneFragmentShader",
+            "VANTA.CLOUDS",
+            "VANTA.FOG",
+            "createConicGradient",
+            "prefers-reduced-motion",
+        ):
+            self.assertIn(renderer_feature.encode(), renderer.data)
+        renderer.close()
+        for page_path in ("/", "/shop"):
+            page = self.client.get(page_path)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(b"weather-banners.js", page.data)
+            page.close()
+
         for artwork in (
             "christmas-presents.svg",
             "christmas-tree.svg",
