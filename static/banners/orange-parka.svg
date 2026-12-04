@@ -1,20 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#6fb8d0"/><stop offset=".65" stop-color="#32617a"/><stop offset="1" stop-color="#1c384b"/></linearGradient>
-    <linearGradient id="coat" x2="1" y2="1"><stop stop-color="#ffad51"/><stop offset=".45" stop-color="#e16c28"/><stop offset="1" stop-color="#9d3e1f"/></linearGradient>
-    <pattern id="stitch" width="14" height="12" patternUnits="userSpaceOnUse"><path d="M0 2h7m7 6h-7" stroke="#ffd398" stroke-opacity=".42" stroke-width="1"/></pattern>
+    <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#8ed9f1"/><stop offset=".52" stop-color="#4c91ba"/><stop offset="1" stop-color="#203d69"/></linearGradient>
+    <linearGradient id="coat" x2="1" y2="1"><stop stop-color="#ffbe58"/><stop offset=".4" stop-color="#f27728"/><stop offset="1" stop-color="#bd421f"/></linearGradient>
+    <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#abddec"/></linearGradient>
+    <linearGradient id="fur" x2="0" y2="1"><stop stop-color="#fff9dc"/><stop offset="1" stop-color="#c3b39d"/></linearGradient>
   </defs>
   <path fill="url(#ice)" d="M0 0h640v150H0z"/>
-  <path d="M0 0 90 0 42 150H0zm422 0h58l-33 150h-45z" fill="#ddf8ff" opacity=".11"/>
-  <g transform="translate(477 13)">
-    <path d="M43 8c0-12 20-12 20 0v12h17c23 0 34 15 34 35v74H6V55c0-20 12-35 34-35h3z" fill="url(#coat)" stroke="#ffd6a4" stroke-width="3"/>
-    <path d="M35 21c-3-19 6-29 18-29s22 10 18 29" fill="none" stroke="#f6e2c7" stroke-width="11" stroke-linecap="round"/>
-    <path d="M53 22v105" stroke="#ffd49d" stroke-width="3"/>
-    <path d="M15 49q27-14 40-4M108 49q-28-14-55-4" fill="none" stroke="#ffca89" stroke-width="3"/>
-    <path d="M13 68h24v18H13zm57 0h24v18H70z" fill="#a84625" stroke="#ffbf77" stroke-width="2"/>
-    <path d="M8 55v74h103V55" fill="url(#stitch)" opacity=".7"/>
-    <circle cx="61" cy="57" r="2" fill="#fff3cd"/><circle cx="61" cy="76" r="2" fill="#fff3cd"/><circle cx="61" cy="95" r="2" fill="#fff3cd"/>
+  <path d="M0 102 89 45l73 50 86-69 82 70 76-46 78 52 82-74 74 66v56H0z" fill="#3c6488" stroke="#0f172a" stroke-width="1.5"/>
+  <path d="m62 63 27-18 29 21-19-7-10 12-9-11zm150-9 36-28 37 31-25-10-12 14-11-13zm236 15 37-25 37 29-25-9-12 14-12-13zm120-2 24-21 26 23-18-7-8 11-8-10z" fill="url(#snow)" stroke="#0f172a" stroke-width="1.5"/>
+  <path d="M0 132q85-14 154 3t148-3 167 2 171-4v20H0z" fill="url(#snow)"/>
+  <g fill="#173f5e" stroke="#0f172a" stroke-width="1.5"><path d="M23 148 39 107l-11 2 16-26 16 26-11-2 16 41zm55 0 12-31-8 1 13-21 13 21-8-1 12 31zm454 0 15-39-10 2 15-25 15 25-10-2 15 39z"/></g>
+  <g transform="translate(405 4)" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round">
+    <path d="M48 22q-5-23 17-23t17 23l24 2q24 2 30 27l5 78H10l5-78q5-25 29-27z" fill="url(#coat)"/>
+    <path d="M41 25q0-18 24-18t24 18q-3 13-24 13T41 25z" fill="url(#fur)"/>
+    <path d="M44 26q8-11 21-10t21 10m-44 2 7 4m4-8 6 7m3-8 6 8m5-7 6 7" fill="none" stroke="#fff" stroke-width="2"/>
+    <path data-animate="shimmer" d="M42 43q18-8 39-2l-4 7q-20-5-34 7z" fill="#fff5c3" stroke="none" opacity=".28"/>
+    <path d="M65 39v87m-46-54q24-17 46-9m47 9q-24-17-47-9" fill="none" stroke="#ffd394" stroke-width="3"/>
+    <path d="M20 74h28v23H20zm63 0h28v23H83z" fill="#be4c24" stroke="#ffd08c" stroke-width="2"/>
+    <path d="M23 78h22m41 0h22" stroke="#f5a450" stroke-width="2"/>
+    <circle cx="65" cy="54" r="2.4" fill="#fff2bd"/><circle cx="65" cy="69" r="2.4" fill="#fff2bd"/><circle cx="65" cy="106" r="2.4" fill="#fff2bd"/>
+    <path d="M35 42q-10 20-8 25m65-25q10 20 8 25" fill="none" stroke="#ffca78" stroke-width="4" opacity=".7"/>
   </g>
-  <path d="M0 130c80-10 134 8 210 8s126-15 190-4 151 7 240-5v21H0z" fill="#a6d9e6" opacity=".7"/>
-  <g fill="#ecffff"><circle cx="78" cy="38" r="3"/><circle cx="163" cy="79" r="2"/><circle cx="313" cy="31" r="4"/><circle cx="380" cy="101" r="3"/></g>
+  <g transform="translate(522 91)" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M0 12h78v30H0z" fill="#845235"/><path d="M-6 11 39-4l45 15z" fill="#b5824e"/>
+    <path d="M13 17h51v3H13zm0 8h51v3H13z" stroke="#d6ac72" stroke-width="1"/>
+  </g>
+  <g data-animate="snow" fill="#fff"><circle cx="91" cy="36" r="2"/><circle cx="258" cy="77" r="1.5"/><circle cx="363" cy="43" r="2"/><circle cx="588" cy="47" r="2"/></g>
 </svg>

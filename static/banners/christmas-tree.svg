@@ -1,23 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#087b9a"/><stop offset=".7" stop-color="#155b58"/><stop offset="1" stop-color="#153c43"/></linearGradient>
-    <linearGradient id="pine" x2="1" y2="1"><stop stop-color="#79e4b1"/><stop offset="1" stop-color="#17775d"/></linearGradient>
-    <radialGradient id="glow"><stop stop-color="#fff5a8" stop-opacity=".85"/><stop offset="1" stop-color="#ffe47a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="night" x2="0" y2="1"><stop stop-color="#101c37"/><stop offset=".7" stop-color="#25504f"/><stop offset="1" stop-color="#719b85"/></linearGradient>
+    <linearGradient id="pine" x2="1" y2="1"><stop stop-color="#36c58c"/><stop offset=".5" stop-color="#16845e"/><stop offset="1" stop-color="#075044"/></linearGradient>
+    <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#bde3ed"/></linearGradient>
+    <radialGradient id="starGlow"><stop stop-color="#fff9ba" stop-opacity=".95"/><stop offset="1" stop-color="#ffd965" stop-opacity="0"/></radialGradient>
   </defs>
-  <path fill="url(#sea)" d="M0 0h640v150H0z"/>
-  <path d="M410 0 520 126M463 0 560 123M523 0l82 119" stroke="#bafcff" stroke-width="18" opacity=".08"/>
-  <g opacity=".7" fill="#c6f7ff"><circle cx="80" cy="36" r="2"/><circle cx="216" cy="64" r="3"/><circle cx="300" cy="28" r="2"/><circle cx="591" cy="52" r="3"/></g>
-  <ellipse cx="517" cy="82" rx="90" ry="78" fill="url(#glow)"/>
-  <path d="M518 18 486 62h20l-36 35h25l-42 37h130l-42-37h25l-36-35h20z" fill="url(#pine)" stroke="#b1f1d3" stroke-width="2"/>
-  <path d="M512 136h14v14h-14z" fill="#9e6843"/>
-  <path d="M518 4l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#ffe88d" stroke="#fff6c1" stroke-width="2"/>
-  <path d="M490 57c20 17 34 21 55 18m-74 26c31 14 56 18 91 13" fill="none" stroke="#ffe999" stroke-width="3" stroke-linecap="round"/>
-  <g stroke="#fff4b0" stroke-width="2">
-    <circle cx="502" cy="65" r="5" fill="#ff6d79"/><circle cx="533" cy="77" r="5" fill="#67d8ff"/>
-    <circle cx="486" cy="101" r="5" fill="#ffd35d"/><circle cx="522" cy="106" r="5" fill="#ff8ed4"/>
-    <circle cx="550" cy="111" r="5" fill="#ff6d79"/>
+  <path fill="url(#night)" d="M0 0h640v150H0z"/>
+  <g data-animate="twinkle" fill="#eaffff"><circle cx="64" cy="25" r="2"/><circle cx="211" cy="48" r="1.5"/><circle cx="351" cy="21" r="2"/><circle cx="580" cy="44" r="2"/></g>
+  <g data-animate="glow"><circle cx="446" cy="39" r="38" fill="url(#starGlow)"/><path d="m446 4 8 20 21 1-16 14 5 21-18-11-18 11 5-21-16-14 21-1z" fill="#ffe879" stroke="#0f172a" stroke-width="1.5"/><path d="m446 11 5 15 16 1-12 10 4 15-13-8-13 8 4-15-12-10 16-1z" fill="#fff8c6"/></g>
+  <g stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round">
+    <path d="m445 21-29 34h17l-39 33h27l-44 37h137l-43-37h27l-39-33h17z" fill="url(#pine)"/>
+    <path d="M437 125h18v25h-18z" fill="#8d5138"/>
+    <path d="M418 57q28 25 57 27m-80 19q47 20 99 23" fill="none" stroke="#ffe27a" stroke-width="3"/>
+    <g data-animate="twinkle"><circle cx="430" cy="59" r="5" fill="#ff7081"/><circle cx="462" cy="78" r="5" fill="#7ce7ff"/><circle cx="416" cy="103" r="5" fill="#ffe067"/><circle cx="452" cy="106" r="5" fill="#ff87d6"/><circle cx="481" cy="116" r="5" fill="#ff6f80"/></g>
+    <g fill="#fff" opacity=".55"><ellipse cx="416" cy="51" rx="12" ry="3" transform="rotate(-48 416 51)"/><ellipse cx="393" cy="87" rx="17" ry="3" transform="rotate(-40 393 87)"/><ellipse cx="499" cy="89" rx="14" ry="3" transform="rotate(42 499 89)"/></g>
   </g>
-  <g transform="translate(431 125)"><rect width="38" height="22" rx="3" fill="#db5861"/><path fill="#ffe796" d="M16 0h7v22h-7zM0 8h38v6H0z"/></g>
-  <g transform="translate(565 131)"><rect width="31" height="17" rx="3" fill="#e8ad45"/><path fill="#4a9d77" d="M13 0h6v17h-6z"/></g>
-  <path d="M0 142c73-18 126-3 191 6v2H0m449-1c70-20 129-5 191 0v9H449" fill="#51ae8a" opacity=".65"/>
+  <path d="M0 139c87-12 148 5 226 0s134-8 205 1 137-1 209 1v9H0z" fill="url(#snow)"/>
+  <g data-animate="snow" fill="#efffff"><circle cx="124" cy="78" r="2"/><circle cx="293" cy="53" r="2"/><circle cx="548" cy="65" r="2"/><circle cx="591" cy="111" r="1.5"/></g>
 </svg>

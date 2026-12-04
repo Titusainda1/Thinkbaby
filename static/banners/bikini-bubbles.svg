@@ -1,19 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#38c9ec"/><stop offset=".52" stop-color="#19a9cb"/><stop offset="1" stop-color="#087394"/></linearGradient>
-    <linearGradient id="ray"><stop stop-color="#f4ffff" stop-opacity=".3"/><stop offset="1" stop-color="#f4ffff" stop-opacity="0"/></linearGradient>
-    <radialGradient id="bubble"><stop offset=".55" stop-color="#eaffff" stop-opacity=".05"/><stop offset=".84" stop-color="#dcffff" stop-opacity=".35"/><stop offset="1" stop-color="#faffff" stop-opacity=".02"/></radialGradient>
+    <linearGradient id="ocean" x2="0" y2="1"><stop stop-color="#36d9ef"/><stop offset=".46" stop-color="#13a9cb"/><stop offset="1" stop-color="#087391"/></linearGradient>
+    <linearGradient id="sand" x2="0" y2="1"><stop stop-color="#f8d889"/><stop offset="1" stop-color="#b98748"/></linearGradient>
+    <radialGradient id="bubble"><stop offset=".55" stop-color="#fff" stop-opacity=".04"/><stop offset=".83" stop-color="#deffff" stop-opacity=".44"/><stop offset="1" stop-color="#fff" stop-opacity=".05"/></radialGradient>
+    <linearGradient id="ray"><stop stop-color="#eaffff" stop-opacity=".38"/><stop offset="1" stop-color="#eaffff" stop-opacity="0"/></linearGradient>
   </defs>
-  <path fill="url(#water)" d="M0 0h640v150H0z"/>
-  <path d="M76 0 185 0 95 120 22 150 0 150zm159 0h82L250 150h-68zm265 0h85L430 150h-75z" fill="url(#ray)" opacity=".55"/>
-  <path d="M0 120c64-13 91 12 148 2s107-13 157 2 91 16 141 0 118-9 194 3v23H0z" fill="#1e866f"/>
-  <path d="M0 136c57-11 110-3 158 2m326-3c57-16 96-3 156 2" fill="none" stroke="#7ee1b3" stroke-width="4" opacity=".55"/>
-  <g fill="url(#bubble)" stroke="#ddffff" stroke-opacity=".62">
-    <circle cx="88" cy="75" r="22" stroke-width="2"/><circle cx="147" cy="42" r="11"/>
-    <circle cx="247" cy="87" r="16" stroke-width="2"/><circle cx="339" cy="43" r="24" stroke-width="2"/>
-    <circle cx="413" cy="92" r="10"/><circle cx="559" cy="55" r="31" stroke-width="2"/>
-    <circle cx="604" cy="107" r="13"/><circle cx="301" cy="117" r="7"/>
+  <path fill="url(#ocean)" d="M0 0h640v150H0z"/>
+  <path d="M32 0h45l76 118-54 32H68zm254 0h44l44 150h-61zm251 0h56l-86 150h-50z" fill="url(#ray)"/>
+  <g fill="#f3a5d6" opacity=".56" stroke="#0f172a" stroke-width="1.5">
+    <g transform="translate(90 34)"><path d="M0 0C-15-16-3-25 4-10 3-29 17-28 12-9 25-23 34-11 17 2 37-1 35 13 14 12 27 27 14 32 7 15-2 34-14 26-3 11-23 17-28 3-10 3Z"/></g>
+    <g transform="translate(286 27) scale(.8)"><path d="M0 0C-15-16-3-25 4-10 3-29 17-28 12-9 25-23 34-11 17 2 37-1 35 13 14 12 27 27 14 32 7 15-2 34-14 26-3 11-23 17-28 3-10 3Z"/></g>
+    <g transform="translate(546 39) scale(1.05)"><path d="M0 0C-15-16-3-25 4-10 3-29 17-28 12-9 25-23 34-11 17 2 37-1 35 13 14 12 27 27 14 32 7 15-2 34-14 26-3 11-23 17-28 3-10 3Z"/></g>
   </g>
-  <g fill="#fff" opacity=".8"><circle cx="81" cy="66" r="4"/><circle cx="332" cy="33" r="5"/><circle cx="548" cy="42" r="7"/><circle cx="241" cy="80" r="3"/></g>
-  <g fill="#73e6bd" opacity=".8"><path d="M20 146q-6-44 3-65 9 26 3 65m22 0q-5-30 7-51 8 25 3 51m540 0q-8-44 5-70 10 30 3 70"/></g>
+  <g fill="#165e5d" opacity=".48"><path d="M0 114q77-23 145 1t154 0 163 5 178-12v42H0z"/></g>
+  <path d="M0 135q83-17 153 1t158-1 163 2 166-5v18H0z" fill="url(#sand)" stroke="#0f172a" stroke-width="1.5"/>
+  <path d="M0 145q83-12 153 0t158-1 163 2 166-3" fill="none" stroke="#fff1b0" stroke-width="2" opacity=".65"/>
+  <g data-animate="bob" fill="url(#bubble)" stroke="#dfffff" stroke-opacity=".85" stroke-width="1.5">
+    <circle cx="103" cy="82" r="13"/><circle cx="166" cy="54" r="8"/><circle cx="238" cy="94" r="17"/>
+    <circle cx="326" cy="68" r="11"/><circle cx="364" cy="40" r="18"/><circle cx="553" cy="84" r="23"/>
+    <circle cx="600" cy="53" r="9"/><circle cx="476" cy="112" r="7"/>
+  </g>
+  <g fill="#fff" opacity=".88"><ellipse cx="97" cy="76" rx="4" ry="2.5"/><ellipse cx="158" cy="50" rx="3" ry="2"/><ellipse cx="352" cy="33" rx="5" ry="3"/><ellipse cx="539" cy="73" rx="7" ry="4"/></g>
+  <g data-animate="twinkle" fill="#eaffff"><path d="m193 32 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="m431 79 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></g>
 </svg>

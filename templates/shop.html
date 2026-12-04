@@ -409,6 +409,8 @@
       else location.reload();
     });
   </script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
+  <script defer src="{{ url_for('static', filename='chat-banner-scenes.js') }}"></script>
   <script defer src="{{ url_for('static', filename='weather-banners.js') }}"></script>
   <footer style="padding:18px;text-align:center;font-size:12px"><a href="{{ url_for('licenses') }}">Licenses, warranty, and source code</a></footer>
 </body>

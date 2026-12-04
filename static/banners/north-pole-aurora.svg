@@ -1,12 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="night" x2="0" y2="1"><stop stop-color="#082b43"/><stop offset=".65" stop-color="#174f63"/><stop offset="1" stop-color="#193b50"/></linearGradient>
-    <linearGradient id="wave"><stop stop-color="#33e6b2" stop-opacity=".05"/><stop offset=".45" stop-color="#73ffd1" stop-opacity=".65"/><stop offset="1" stop-color="#8f8aff" stop-opacity=".08"/></linearGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#08152f"/><stop offset=".54" stop-color="#172a51"/><stop offset="1" stop-color="#345b74"/></linearGradient>
+    <linearGradient id="aurora" x2="0" y2="1"><stop stop-color="#53f5bb" stop-opacity=".05"/><stop offset=".48" stop-color="#21e6a1" stop-opacity=".76"/><stop offset=".78" stop-color="#9675ff" stop-opacity=".65"/><stop offset="1" stop-color="#c5a5ff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#f2ffff"/><stop offset="1" stop-color="#9bd5e7"/></linearGradient>
+    <radialGradient id="shine"><stop stop-color="#b5ffe5" stop-opacity=".5"/><stop offset="1" stop-color="#b5ffe5" stop-opacity="0"/></radialGradient>
   </defs>
-  <path fill="url(#night)" d="M0 0h640v150H0z"/>
-  <path d="M-20 79C84 20 141 23 217 65s125 35 205-12 156-37 246 8v55c-94-48-156-45-233-2s-142 45-220 0S76 69-20 132z" fill="url(#wave)"/>
-  <path d="M0 121 66 84l58 37 75-50 67 52 91-48 61 46 79-63 72 61 71-33v64H0z" fill="#244957"/>
-  <path d="M0 138c91-13 140 7 236 0s135-11 207 2 123-6 197-1v11H0z" fill="#79c9ba" opacity=".55"/>
-  <g fill="#edffff"><circle cx="47" cy="32" r="2"/><circle cx="135" cy="54" r="2"/><circle cx="291" cy="24" r="3"/><circle cx="389" cy="48" r="2"/><circle cx="573" cy="30" r="3"/></g>
-  <g fill="#8fe0bc"><path d="M25 150q-8-32 6-47 11 22 5 47m42 0q-7-25 7-39 10 20 5 39m479 0q-7-32 8-53 12 26 6 53"/></g>
+  <path fill="url(#sky)" d="M0 0h640v150H0z"/>
+  <circle cx="430" cy="27" r="115" fill="url(#shine)"/>
+  <g fill="#eaffff">
+    <circle cx="34" cy="20" r="1.5"/><circle cx="93" cy="48" r="2"/><circle cx="178" cy="17" r="1.5"/>
+    <circle cx="250" cy="37" r="2"/><circle cx="342" cy="13" r="1.5"/><circle cx="553" cy="20" r="2"/>
+    <circle cx="612" cy="46" r="1.5"/>
+  </g>
+  <g data-animate="twinkle" fill="#fff" transform-origin="250px 37px"><path d="M250 30v14m-7-7h14m-12-5 10 10m0-10-10 10"/></g>
+  <path data-animate="wave" d="M-20 66C68 12 141 17 219 59s133 36 208-5 147-34 247 3v42c-94-35-154-39-232 4s-146 45-225 2S75 76-20 113Z" fill="url(#aurora)" opacity=".86"/>
+  <path data-animate="wave" d="M-8 77C86 33 151 36 222 72s137 25 218-10 137-28 213 1" fill="none" stroke="#90ffd4" stroke-opacity=".62" stroke-width="3"/>
+  <path d="M0 119 61 74l50 39 76-58 73 59 77-46 67 49 81-67 75 58 80-31v73H0z" fill="#294965" stroke="#0f172a" stroke-width="1.5"/>
+  <path d="m187 55-17 42 17-11 20 24 11-27 21 3-27-28zM402 50l-19 42 21-12 22 21 11-26 20 2-29-28zM552 58l-15 33 17-10 19 21 8-24 18 2-25-24z" fill="url(#snow)" stroke="#0f172a" stroke-width="1.5"/>
+  <path d="M0 137c93-12 151 6 236 0s151-12 224 2 118-2 180-1v12H0z" fill="url(#snow)"/>
+  <g fill="#153d3b" stroke="#0f172a" stroke-width="1.5"><path d="M25 150 40 112l-10 2 15-24 15 24-10-2 16 38zm42 0 12-29-8 1 13-21 13 21-8-1 12 29zm474 0 15-36-10 2 15-24 15 24-10-2 15 36zm42 0 11-26-8 1 12-20 13 20-8-1 12 26z"/></g>
 </svg>

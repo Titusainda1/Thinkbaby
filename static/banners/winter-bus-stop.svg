@@ -1,21 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#70b5d5"/><stop offset=".58" stop-color="#456d91"/><stop offset="1" stop-color="#1b374f"/></linearGradient>
-    <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#f5ffff"/><stop offset="1" stop-color="#b7e5f1"/></linearGradient>
-    <pattern id="flakes" width="36" height="33" patternUnits="userSpaceOnUse"><circle cx="9" cy="8" r="1.5" fill="#fff"/><path d="M27 20v8m-4-4h8m-6.8-2.8 5.6 5.6m0-5.6-5.6 5.6" stroke="#fff" stroke-width="1"/></pattern>
+    <linearGradient id="night" x2="0" y2="1"><stop stop-color="#101b3b"/><stop offset=".6" stop-color="#365777"/><stop offset="1" stop-color="#a1c9d8"/></linearGradient>
+    <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b5dce9"/></linearGradient>
+    <linearGradient id="lamp"><stop stop-color="#fffbd0" stop-opacity=".55"/><stop offset="1" stop-color="#ffd36c" stop-opacity="0"/></linearGradient>
+    <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#9ad7e7" stop-opacity=".65"/><stop offset="1" stop-color="#daeefa" stop-opacity=".2"/></linearGradient>
   </defs>
-  <path fill="url(#ice)" d="M0 0h640v150H0z"/>
-  <path d="M0 121c91-15 148 2 236-4s158 14 237 0 115-4 167 2v31H0z" fill="url(#snow)"/>
-  <path d="M0 0h640v150H0z" fill="url(#flakes)" opacity=".68"/>
-  <g transform="translate(440 23)">
-    <path d="M57 18v100" stroke="#c9e6ef" stroke-width="6"/>
-    <rect x="17" y="11" width="83" height="39" rx="7" fill="#e9f8f8" stroke="#bce3eb" stroke-width="3"/>
-    <path d="M30 23h56m-56 12h38" stroke="#5793af" stroke-width="4" stroke-linecap="round"/>
-    <path d="M18 117h82" stroke="#28465c" stroke-width="5"/>
+  <path fill="url(#night)" d="M0 0h640v150H0z"/>
+  <g data-animate="snow" fill="#fff" opacity=".9"><circle cx="43" cy="24" r="2"/><circle cx="141" cy="61" r="1.5"/><circle cx="231" cy="31" r="2"/><circle cx="380" cy="48" r="1.5"/><circle cx="569" cy="26" r="2"/><circle cx="607" cy="88" r="1.5"/></g>
+  <path d="M0 122q106-18 191 1t157-2 155 2 137-4v31H0z" fill="url(#snow)" stroke="#0f172a" stroke-width="1.5"/>
+  <path d="M0 138q70-11 138 2t138-1 144 0 220-2" fill="none" stroke="#8bbad0" stroke-width="3"/>
+  <g data-animate="glow"><path d="M472 38 363 131h219z" fill="url(#lamp)"/><circle cx="472" cy="30" r="24" fill="#ffd974" opacity=".16"/></g>
+  <g transform="translate(337 45)" stroke="#0f172a" stroke-width="2" stroke-linejoin="round">
+    <path d="M3 32 89 0l87 32z" fill="#556a84"/><path d="M14 32h150v73H14z" fill="url(#glass)"/>
+    <path d="M14 32h150M22 35v67m132-67v67" fill="none" stroke="#253954" stroke-width="5"/>
+    <path d="M6 105h166" stroke="#34465e" stroke-width="7"/><path d="M19 48h140" stroke="#f1fbff" stroke-opacity=".6"/>
+    <rect x="35" y="51" width="77" height="28" rx="3" fill="#243d5b"/><path d="M43 58h61m-61 9h43" stroke="#d4e5ef" stroke-width="3"/>
+    <circle cx="141" cy="66" r="10" fill="#f8d68b"/><path d="M136 66h10" stroke="#714b3e" stroke-width="2"/>
   </g>
-  <g transform="translate(535 95)" fill="none" stroke="#e9f8fa" stroke-width="5" stroke-linecap="round">
-    <path d="M0 0h67m-60 0v28m52-28v28M2 28h59"/>
+  <g transform="translate(493 0)" stroke="#0f172a" stroke-width="2" stroke-linejoin="round">
+    <path d="M18 127V33q0-11 11-11h7q11 0 11 11v94" fill="none" stroke="#19253c" stroke-width="6"/>
+    <path d="M13 25h39v9H13z" fill="#384459"/><path d="M18 20q0-15 14-15t14 15z" fill="#ffe27a"/>
+    <path d="M6 129h50" stroke="#27334b" stroke-width="6"/>
   </g>
-  <path d="M0 138c62-9 110 0 156 8m170-6c47-13 81-4 118 3" fill="none" stroke="#78b8cf" stroke-width="4"/>
-  <g fill="#e3ffff" opacity=".8"><circle cx="88" cy="37" r="8"/><circle cx="220" cy="73" r="4"/><circle cx="354" cy="32" r="6"/><circle cx="385" cy="93" r="3"/></g>
+  <g data-animate="glide" transform="translate(39 111)">
+    <path d="M0 0h77l23 13H0z" fill="#ffe780" opacity=".8"/><path d="M8 3h47v6H8z" fill="#fffbd5"/><path d="M0 13h92" stroke="#fff4b7" stroke-width="2"/>
+  </g>
+  <g data-animate="twinkle" fill="#fff"><path d="m274 71 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="m598 51 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></g>
 </svg>
