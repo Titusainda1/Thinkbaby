@@ -132,6 +132,55 @@ ROLE_BADGES = {
     "Admin": "⭐",
     "Owner": "👑",
 }
+ROLE_EMBLEMS = {
+    "Owner": (
+        '<svg class="role-emblem owner" viewBox="0 0 104 30" role="img" '
+        'aria-label="Owner" xmlns="http://www.w3.org/2000/svg">'
+        '<defs><linearGradient id="owner-gold" x2="0" y2="1">'
+        '<stop stop-color="#fef08a"/><stop offset=".52" stop-color="#f59e0b"/>'
+        '<stop offset="1" stop-color="#b45309"/></linearGradient>'
+        '<linearGradient id="owner-highlight" x2="0" y2="1">'
+        '<stop stop-color="#fff7c2"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>'
+        '</defs><g filter="drop-shadow(0 0 3px #fbbf2480)">'
+        '<path d="M4 23 7 8l7 6 8-11 8 11 7-6 3 15z" fill="url(#owner-gold)" '
+        'stroke="#713f12" stroke-width="1.3" stroke-linejoin="round"/>'
+        '<path d="M7 23h31v4H7z" fill="url(#owner-highlight)" '
+        'stroke="#713f12" stroke-width="1"/>'
+        '<circle cx="7" cy="7" r="2.4" fill="#ef4444" stroke="#7f1d1d"/>'
+        '<circle cx="22" cy="3" r="2.6" fill="#38bdf8" stroke="#075985"/>'
+        '<circle cx="37" cy="7" r="2.4" fill="#ef4444" stroke="#7f1d1d"/>'
+        '</g><text x="46" y="19" fill="#fde68a" font-size="9" font-weight="800" '
+        'font-family="system-ui,sans-serif" letter-spacing=".8">OWNER</text></svg>'
+    ),
+    "Admin": (
+        '<svg class="role-emblem admin" viewBox="0 0 104 30" role="img" '
+        'aria-label="Admin" xmlns="http://www.w3.org/2000/svg">'
+        '<defs><linearGradient id="admin-shield" x2="0" y2="1">'
+        '<stop stop-color="#ef4444"/><stop offset=".55" stop-color="#991b1b"/>'
+        '<stop offset="1" stop-color="#1f2937"/></linearGradient></defs>'
+        '<path d="m18 2 14 5v8q-1 9-14 13Q5 24 4 15V7z" '
+        'fill="url(#admin-shield)" stroke="#d1d5db" stroke-width="1.4"/>'
+        '<path d="m18 6 3 6 7 1-5 5 1 6-6-3-6 3 1-6-5-5 7-1z" '
+        'fill="#fecaca" stroke="#7f1d1d" stroke-width="1"/>'
+        '<rect x="39" y="6" width="57" height="18" rx="9" fill="#7f1d1d" '
+        'stroke="#d1d5db" stroke-width="1"/>'
+        '<text x="67.5" y="18.5" text-anchor="middle" fill="#fff" font-size="9" '
+        'font-weight="850" font-family="system-ui,sans-serif" letter-spacing="1">ADMIN</text></svg>'
+    ),
+    "Moderator": (
+        '<svg class="role-emblem moderator" viewBox="0 0 114 30" role="img" '
+        'aria-label="Moderator" xmlns="http://www.w3.org/2000/svg">'
+        '<defs><linearGradient id="mod-shield" x2="0" y2="1">'
+        '<stop stop-color="#38bdf8"/><stop offset=".55" stop-color="#8b5cf6"/>'
+        '<stop offset="1" stop-color="#312e81"/></linearGradient></defs>'
+        '<path d="m16 2 13 5v8q-1 9-13 13Q4 24 3 15V7z" '
+        'fill="url(#mod-shield)" stroke="#cffafe" stroke-width="1.5"/>'
+        '<path d="m11 20 9-11 3 2-9 12-4 1zM19 8l3-3 3 3-3 3z" '
+        'fill="#ecfeff" stroke="#155e75" stroke-width=".8"/>'
+        '<text x="36" y="19" fill="#bae6fd" font-size="8.5" font-weight="800" '
+        'font-family="system-ui,sans-serif" letter-spacing=".45">MODERATOR</text></svg>'
+    ),
+}
 SOUNDBOARD_SOUNDS = {
     "bass_drop": "Bass Drop",
     "error_wobble": "Error Wobble",
@@ -171,7 +220,7 @@ DEFAULT_CHANNELS = (
     ("updates", "Updates", "Official Thinkbaby community updates."),
     ("ideas", "Ideas", "Share ideas for Thinkbaby."),
 )
-TRIVIA_BOT_USERNAME = "TriviaBot"
+TRIVIA_BOT_USERNAME = "ThinkBot"
 TRIVIA_ROUNDS = (
     (
         "Which planet has the largest volcano in our solar system?",
@@ -213,6 +262,40 @@ TRIVIA_ROUNDS = (
         ("Piano", "Harp", "Accordion", "Organ"),
         0,
     ),
+    (
+        "In chess, which piece moves in an L shape?",
+        ("Bishop", "Knight", "Rook", "Queen"),
+        1,
+    ),
+    (
+        "What is the name for water falling from clouds as ice crystals?",
+        ("Hail", "Dew", "Snow", "Mist"),
+        2,
+    ),
+    (
+        "Which evergreen tree is commonly used as a Christmas tree?",
+        ("Maple", "Pine", "Palm", "Birch"),
+        1,
+    ),
+    (
+        "What is the largest animal on Earth?",
+        ("Blue whale", "Elephant", "Giraffe", "Orca"),
+        0,
+    ),
+    (
+        "What do you call a group of fish swimming together?",
+        ("A flock", "A school", "A herd", "A pack"),
+        1,
+    ),
+)
+TRIVIA_INTERVAL_MINUTES = 15
+TRIVIA_ANSWERS = (
+    "That’s the spirit!",
+    "Good guess, but not quite.",
+    "The signs point to yes.",
+    "Ask again after a bubble break.",
+    "Very likely!",
+    "Try again when the tide turns.",
 )
 DEFAULT_PRIVATE_CHANNELS = (
     ("links", "Links", "Owner-only links and resources.", 1, 0),
@@ -287,6 +370,11 @@ CHAT_BANNER_ITEMS.update({
     "banner-christmas-aurora": ("North Pole Aurora", ""),
     "banner-festive-lights": ("Twinkling Holiday Lights", ""),
     "banner-candy-cane": ("Peppermint Shimmer", ""),
+    "banner-snow-day-cutouts": ("Snow Day Cutouts", ""),
+    "banner-winter-bus-stop-friends": ("Winter Bus Stop Friends", ""),
+    "banner-woodland-critter-christmas": ("Woodland Critter Christmas", ""),
+    "banner-holiday-toy-train": ("Holiday Toy Train", ""),
+    "banner-pastel-sky-parade": ("Pastel Sky Parade", ""),
     "banner-category-5-hurricane": ("Category 5 Hurricane", ""),
     "banner-supercell-thunderstorm": ("Supercell Thunderstorm", ""),
     "banner-blizzard-whiteout": ("Blizzard Whiteout", ""),
@@ -299,6 +387,11 @@ CHAT_BANNER_COSTS = {
     "banner-blizzard-whiteout": 3500,
     "banner-golden-hour-sunshine": 2800,
     "banner-midnight-drizzle": 2000,
+    "banner-snow-day-cutouts": 2500,
+    "banner-winter-bus-stop-friends": 3500,
+    "banner-woodland-critter-christmas": 4000,
+    "banner-holiday-toy-train": 4500,
+    "banner-pastel-sky-parade": 5000,
 }
 CHAT_BANNER_STYLES = frozenset(CHAT_BANNER_ITEMS)
 PROFILE_FONT_STYLES = {
@@ -621,10 +714,26 @@ def init_db():
             user_id INTEGER NOT NULL REFERENCES users(id),
             channel_id INTEGER REFERENCES channels(id),
             content TEXT NOT NULL,
+            badge TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             deleted_at TEXT,
             deleted_by INTEGER REFERENCES users(id),
             reply_to_id INTEGER REFERENCES messages(id)
+        );
+        CREATE TABLE IF NOT EXISTS channel_reads (
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            channel_id INTEGER NOT NULL REFERENCES channels(id),
+            last_seen_message_id INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (user_id, channel_id)
+        );
+        CREATE TABLE IF NOT EXISTS release_updates (
+            version TEXT PRIMARY KEY,
+            message_id INTEGER NOT NULL REFERENCES messages(id),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE TABLE IF NOT EXISTS trivia_schedule (
+            channel_id INTEGER PRIMARY KEY REFERENCES channels(id),
+            last_started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
         CREATE TABLE IF NOT EXISTS trivia_rounds (
             id INTEGER PRIMARY KEY,
@@ -809,6 +918,10 @@ def init_db():
         database.execute(
             "ALTER TABLE messages ADD COLUMN channel_id INTEGER REFERENCES channels(id)"
         )
+    if "badge" not in message_columns:
+        database.execute(
+            "ALTER TABLE messages ADD COLUMN badge TEXT NOT NULL DEFAULT ''"
+        )
 
     channel_columns = {
         row["name"] for row in database.execute("PRAGMA table_info(channels)")
@@ -920,6 +1033,27 @@ def init_db():
     database.execute(
         "UPDATE messages SET channel_id = ? WHERE channel_id IS NULL", (general_id,)
     )
+    banner_price_migration = database.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'animated_profile_banner_prices_v1'"
+    ).fetchone()
+    if banner_price_migration is None:
+        database.execute(
+            """
+            UPDATE shop_items SET cost = 1000
+            WHERE item_type = 'chat_banner' AND style_key IN (
+                'christmas-presents', 'christmas-tree',
+                'banner-bikini-bubbles', 'banner-jellyfish-fields',
+                'banner-pineapple-gold', 'banner-mountain-town',
+                'banner-bus-stop', 'banner-orange-parka',
+                'banner-christmas-aurora', 'banner-festive-lights',
+                'banner-candy-cane'
+            )
+            """
+        )
+        database.execute(
+            "INSERT INTO app_migrations (name) "
+            "VALUES ('animated_profile_banner_prices_v1')"
+        )
     database.execute(
         "UPDATE users SET avatar_filename = 'thinkbaby.png' "
         "WHERE username = ? COLLATE NOCASE AND avatar_filename = ''",
@@ -1183,6 +1317,27 @@ def init_db():
             "VALUES (?, ?, 'Member', 1)",
             (username, TRIVIA_BOT_PASSWORD_HASH),
         )
+    bot = database.execute(
+        "SELECT id, username FROM users WHERE is_bot = 1 ORDER BY id LIMIT 1"
+    ).fetchone()
+    if bot is not None:
+        username = TRIVIA_BOT_USERNAME
+        suffix = 1
+        while database.execute(
+            "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id != ?",
+            (username, bot["id"]),
+        ).fetchone():
+            username = f"{TRIVIA_BOT_USERNAME}{suffix}"
+            suffix += 1
+        if bot["username"] != username:
+            database.execute(
+                "UPDATE users SET username = ? WHERE id = ?",
+                (username, bot["id"]),
+            )
+        database.execute(
+            "UPDATE users SET avatar_filename = 'thinkbot.svg' WHERE id = ?",
+            (bot["id"],),
+        )
     emoji_migration = database.execute(
         "SELECT 1 FROM app_migrations "
         "WHERE name = 'transparent_custom_emoji_backgrounds'"
@@ -1312,7 +1467,11 @@ def load_user_and_check_csrf():
 
 @app.context_processor
 def add_template_helpers():
-    return {"csrf_token": csrf_token, "role_badges": ROLE_BADGES}
+    return {
+        "csrf_token": csrf_token,
+        "role_badges": ROLE_BADGES,
+        "role_emblems": ROLE_EMBLEMS,
+    }
 
 
 @app.after_request
@@ -1664,12 +1823,14 @@ def fetch_page(url):
 
 
 def message_dict(row, viewer_id, viewer_role):
+    is_bot = bool(row["is_bot"]) if "is_bot" in row.keys() else False
     return {
         "id": row["id"],
         "user_id": row["user_id"],
         "username": row["username"],
         "role": row["role"],
-        "is_bot": bool(row["is_bot"]) if "is_bot" in row.keys() else False,
+        "is_bot": is_bot,
+        "badge": row["badge"] if "badge" in row.keys() else "",
         "role_badge": ROLE_BADGES[row["role"]],
         "is_premium": bool(row["is_premium"]) if "is_premium" in row.keys() else False,
         "name_gradient": (
@@ -1684,8 +1845,11 @@ def message_dict(row, viewer_id, viewer_role):
         ),
         "profile_url": url_for("member_profile", username=row["username"]),
         "avatar_url": (
-            url_for("static", filename="thinkbaby.png")
-            if row["avatar_filename"] == "thinkbaby.png"
+            url_for(
+                "static",
+                filename="thinkbot.svg" if is_bot else "thinkbaby.png",
+            )
+            if is_bot or row["avatar_filename"] == "thinkbaby.png"
             else (
                 url_for("uploaded_file", filename=row["avatar_filename"])
                 if row["avatar_filename"]
@@ -3278,7 +3442,7 @@ def register():
             error = "Usernames must be 3–24 letters, numbers, or underscores."
         elif username.casefold() in {name.casefold() for name in OWNER_USERNAMES}:
             error = "That username is reserved for owner setup."
-        elif username.casefold().startswith(TRIVIA_BOT_USERNAME.casefold()):
+        elif username.casefold().startswith(("thinkbot", "triviabot")):
             error = "That username is reserved for Thinkbaby's trivia bot."
         elif len(password) < 12:
             error = "Use a password with at least 12 characters."
@@ -3313,6 +3477,23 @@ def register():
                             "WHERE id = ?",
                             (cursor.lastrowid, invitation["id"]),
                         )
+                    general = database.execute(
+                        "SELECT id FROM channels WHERE slug = 'general'"
+                    ).fetchone()
+                    if general is not None:
+                        bot = database.execute(
+                            "SELECT id FROM users WHERE is_bot = 1 ORDER BY id LIMIT 1"
+                        ).fetchone()
+                        if bot is not None:
+                            database.execute(
+                                "INSERT INTO messages (user_id, channel_id, content) "
+                                "VALUES (?, ?, ?)",
+                                (
+                                    bot["id"],
+                                    general["id"],
+                                    f"Welcome to Thinkbaby, @{username}! Say hello and type !help to meet me.",
+                                ),
+                            )
                     database.commit()
                     session.clear()
                     session["user_id"] = cursor.lastrowid
@@ -3377,11 +3558,14 @@ def get_messages():
     )
     if channel is None:
         return jsonify(error="Channel not found or you do not have access."), 404
+    if channel["slug"] == "general" and not app.testing:
+        start_scheduled_trivia(database, channel["id"])
     rows = database.execute(
         """
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
                users.name_gradient, users.is_bot, users.is_premium,
+               messages.badge,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -3430,9 +3614,205 @@ def get_messages():
             message, mention_pattern, g.user["username"], mention_usernames
         )
         messages.append(message)
+    mark_channel_read(database, g.user["id"], channel["id"])
     return jsonify(
         messages=messages
     )
+
+
+@app.post("/api/publish-update")
+@login_required
+def publish_update():
+    if g.user["role"] != "Owner":
+        return jsonify(error="Only an Owner can publish an update."), 403
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Provide a version and release notes."), 400
+    version = data.get("version")
+    notes = data.get("notes")
+    if (
+        not isinstance(version, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,31}", version.strip())
+        or not isinstance(notes, str)
+        or not notes.strip()
+        or len(notes.strip()) > 8000
+    ):
+        return jsonify(error="Provide a valid version and 1–8,000 characters of notes."), 400
+    version = version.strip()
+    notes = notes.strip()
+    database = get_db()
+    updates = database.execute(
+        "SELECT id FROM channels WHERE slug = 'updates'"
+    ).fetchone()
+    if updates is None:
+        app.logger.error("Cannot publish update: #updates channel is missing.")
+        return jsonify(error="The #updates channel is unavailable."), 500
+    database.execute("BEGIN IMMEDIATE")
+    if database.execute(
+        "SELECT 1 FROM release_updates WHERE version = ?", (version,)
+    ).fetchone():
+        database.rollback()
+        return jsonify(error="That version has already been published."), 409
+    message = database.execute(
+        """
+        INSERT INTO messages (user_id, channel_id, content, badge)
+        VALUES (?, ?, ?, 'Update')
+        """,
+        (g.user["id"], updates["id"], f"Version {version}\n\n{notes}"),
+    )
+    database.execute(
+        "INSERT INTO release_updates (version, message_id) VALUES (?, ?)",
+        (version, message.lastrowid),
+    )
+    database.commit()
+    return jsonify(result="Update published.", version=version), 201
+
+
+def mark_channel_read(database, user_id, channel_id):
+    latest = database.execute(
+        "SELECT COALESCE(MAX(id), 0) FROM messages WHERE channel_id = ?",
+        (channel_id,),
+    ).fetchone()[0]
+    database.execute(
+        """
+        INSERT INTO channel_reads (user_id, channel_id, last_seen_message_id)
+        VALUES (?, ?, ?)
+        ON CONFLICT(user_id, channel_id) DO UPDATE SET
+            last_seen_message_id = MAX(channel_reads.last_seen_message_id, excluded.last_seen_message_id)
+        """,
+        (user_id, channel_id, latest),
+    )
+    return latest
+
+
+@app.get("/api/unread")
+@login_required
+def get_unread_channels():
+    database = get_db()
+    channels = database.execute(
+        """
+        SELECT id, slug FROM channels
+        WHERE (is_owner_only = 0 AND is_staff = 0
+               AND dm_user1 IS NULL AND dm_user2 IS NULL)
+           OR (is_owner_only = 1 AND ? = 'Owner')
+           OR (is_staff = 1 AND ? >= ?)
+           OR dm_user1 = ? OR dm_user2 = ?
+        ORDER BY id
+        """,
+        (
+            g.user["role"],
+            ROLE_RANK[g.user["role"]],
+            ROLE_RANK["Trial Mod"],
+            g.user["id"],
+            g.user["id"],
+        ),
+    ).fetchall()
+    unread = {}
+    for channel in channels:
+        cursor = database.execute(
+            "SELECT last_seen_message_id FROM channel_reads "
+            "WHERE user_id = ? AND channel_id = ?",
+            (g.user["id"], channel["id"]),
+        ).fetchone()
+        if cursor is None:
+            baseline = database.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM messages WHERE channel_id = ?",
+                (channel["id"],),
+            ).fetchone()[0]
+            database.execute(
+                "INSERT INTO channel_reads (user_id, channel_id, last_seen_message_id) "
+                "VALUES (?, ?, ?)",
+                (g.user["id"], channel["id"], baseline),
+            )
+            unread[channel["slug"]] = 0
+        else:
+            unread[channel["slug"]] = database.execute(
+                "SELECT COUNT(*) FROM messages "
+                "WHERE channel_id = ? AND id > ? AND deleted_at IS NULL",
+                (channel["id"], cursor["last_seen_message_id"]),
+            ).fetchone()[0]
+    database.commit()
+    return jsonify(unread=unread)
+
+
+@app.post("/api/channels/<channel_slug>/read")
+@login_required
+def mark_channel_read_route(channel_slug):
+    database = get_db()
+    channel = accessible_channel(
+        database, channel_slug, g.user["id"], g.user["role"]
+    )
+    if channel is None:
+        return jsonify(error="Channel not found or you do not have access."), 404
+    latest = mark_channel_read(database, g.user["id"], channel["id"])
+    database.commit()
+    return jsonify(channel=channel_slug, last_seen_message_id=latest)
+
+
+def start_scheduled_trivia(database, channel_id):
+    database.execute("BEGIN IMMEDIATE")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    database.execute(
+        """
+        UPDATE trivia_rounds SET status = 'expired'
+        WHERE channel_id = ? AND status = 'active'
+          AND julianday(created_at) <= julianday('now', '-2 minutes')
+        """,
+        (channel_id,),
+    )
+    active_round = database.execute(
+        "SELECT id FROM trivia_rounds "
+        "WHERE channel_id = ? AND status = 'active'",
+        (channel_id,),
+    ).fetchone()
+    if active_round is not None:
+        database.commit()
+        return
+    schedule = database.execute(
+        "SELECT last_started_at FROM trivia_schedule WHERE channel_id = ?",
+        (channel_id,),
+    ).fetchone()
+    if schedule is not None and database.execute(
+        "SELECT julianday(?) > julianday('now', ?)",
+        (
+            schedule["last_started_at"],
+            f"-{TRIVIA_INTERVAL_MINUTES} minutes",
+        ),
+    ).fetchone()[0]:
+        database.commit()
+        return
+    bot = database.execute(
+        "SELECT id FROM users WHERE is_bot = 1 ORDER BY id LIMIT 1"
+    ).fetchone()
+    if bot is None:
+        database.rollback()
+        raise RuntimeError("ThinkBot is not initialized.")
+    question, choices, answer_index = secrets.choice(TRIVIA_ROUNDS)
+    database.execute(
+        """
+        INSERT INTO trivia_rounds
+            (channel_id, created_by, question, choices_json, answer_index)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (channel_id, bot["id"], question, json.dumps(choices), answer_index),
+    )
+    options = "  ".join(
+        f"{letter}) {choice}" for letter, choice in zip("ABCD", choices)
+    )
+    post_trivia_bot_message(
+        database,
+        channel_id,
+        f"🧠 ThinkBot trivia! {question}  {options}  "
+        "Reply with !answer A-D within 2 minutes.",
+    )
+    database.execute(
+        """
+        INSERT INTO trivia_schedule (channel_id, last_started_at) VALUES (?, ?)
+        ON CONFLICT(channel_id) DO UPDATE SET last_started_at = excluded.last_started_at
+        """,
+        (channel_id, now),
+    )
+    database.commit()
 
 
 @app.post("/api/messages")
@@ -3516,6 +3896,7 @@ def send_message():
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
                users.name_gradient, users.is_bot, users.is_premium,
+               messages.badge,
                messages.content, messages.created_at, messages.deleted_at,
                channels.read_only AS channel_read_only,
                channels.is_owner_only AS channel_owner_only,
@@ -3571,8 +3952,13 @@ def trivia_command():
     command = command.strip()
     is_start = command.casefold() == "!trivia"
     answer_match = re.fullmatch(r"!answer\s+([a-d])", command, re.IGNORECASE)
-    if not is_start and answer_match is None:
-        return jsonify(error="Use !trivia or !answer A, B, C, or D."), 400
+    bot_command = re.fullmatch(
+        r"!(help|coins|weather)(?:\s*)|!8ball(?:\s+(.+))?",
+        command,
+        re.IGNORECASE,
+    )
+    if not is_start and answer_match is None and bot_command is None:
+        return jsonify(error="Use !help, !coins, !weather, !8ball <question>, !trivia, or !answer A-D."), 400
     if g.user["muted_until"] is not None:
         try:
             if datetime.fromisoformat(g.user["muted_until"]) > datetime.now(timezone.utc):
@@ -3595,6 +3981,32 @@ def trivia_command():
         return jsonify(error="Trivia is only available in writable public channels."), 403
 
     database.execute("BEGIN IMMEDIATE")
+    if is_start and g.user["role"] != "Owner":
+        database.rollback()
+        return jsonify(error="Only the Owner can start trivia."), 403
+    if bot_command is not None:
+        command_name = command.split(maxsplit=1)[0].casefold()
+        if command_name == "!help":
+            reply = "Try !coins, !weather, !8ball <question>, !answer A-D, or ask the Owner to start trivia with !trivia."
+        elif command_name == "!coins":
+            balance = database.execute(
+                "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+            ).fetchone()["coins"]
+            reply = f"You have {balance:,} coins."
+        elif command_name == "!weather":
+            reply = "Bikini Bottom forecast: sunny with scattered bubbles and a gentle sea breeze."
+        elif bot_command.group(2):
+            reply = secrets.choice(TRIVIA_ANSWERS)
+        else:
+            database.rollback()
+            return jsonify(error="Ask a question after !8ball."), 400
+        post_trivia_bot_message(database, channel["id"], reply)
+        database.commit()
+        return jsonify(result="ThinkBot replied.", coins=(
+            database.execute(
+                "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+            ).fetchone()["coins"]
+        )), 200
     database.execute(
         """
         UPDATE trivia_rounds SET status = 'expired'
@@ -3674,14 +4086,25 @@ def trivia_command():
         "UPDATE trivia_rounds SET status = 'completed', winner_id = ? WHERE id = ?",
         (g.user["id"], round_row["id"]),
     )
+    database.execute(
+        "UPDATE users SET coins = coins + 50 WHERE id = ?",
+        (g.user["id"],),
+    )
+    balance = database.execute(
+        "SELECT coins FROM users WHERE id = ?", (g.user["id"],)
+    ).fetchone()["coins"]
     post_trivia_bot_message(
         database,
         channel["id"],
         f"🎉 {g.user['username']} got it! The answer was "
-        f"{choices[round_row['answer_index']]}."
+        f"{choices[round_row['answer_index']]}. +50 coins!"
     )
     database.commit()
-    return jsonify(result="Correct! The trivia bot announced the winner.", correct=True)
+    return jsonify(
+        result="Correct! ThinkBot announced the winner and awarded 50 coins.",
+        correct=True,
+        coins=balance,
+    )
 
 
 @app.get("/api/soundboard")
@@ -4382,11 +4805,31 @@ def run_staff_command():
             if actor_rank < ROLE_RANK["Admin"]:
                 return jsonify(error="Only Admins and above can ban users."), 403
             banned_at = datetime.now(timezone.utc).isoformat(timespec="seconds") if command == "/ban" else None
-            database.execute(
+            changed = database.execute(
                 "UPDATE users SET banned_at=? WHERE id=?", (banned_at, target["id"])
-            )
-            database.commit()
+            ).rowcount
             reason = " ".join(args[1:]).strip() if command == "/ban" else ""
+            if command == "/ban" and changed:
+                bot = database.execute(
+                    "SELECT id FROM users WHERE is_bot = 1 ORDER BY id LIMIT 1"
+                ).fetchone()
+                general = database.execute(
+                    "SELECT id FROM channels WHERE slug = 'general'"
+                ).fetchone()
+                if bot is not None and general is not None:
+                    database.execute(
+                        """
+                        INSERT INTO messages (user_id, channel_id, content, badge)
+                        VALUES (?, ?, ?, 'Moderation')
+                        """,
+                        (
+                            bot["id"],
+                            general["id"],
+                            f"🔨 {target['username']} has been banned by "
+                            f"{g.user['username']}. Reason: {reason[:300] or 'No reason provided'}",
+                        ),
+                    )
+            database.commit()
             details = (
                 f"banned {target['username']}: {reason[:300]}"
                 if command == "/ban" and reason

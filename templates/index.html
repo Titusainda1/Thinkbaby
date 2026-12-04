@@ -6,6 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='thinkbaby.png') }}">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.clouds.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.fog.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tsparticles/all@3.9.1/tsparticles.all.bundle.min.js"></script>
+  <script defer src="{{ url_for('static', filename='holiday-effects.js') }}"></script>
   <title>Thinkbaby — Browse &amp; Chat</title>
   <style>
     :root {
@@ -282,6 +288,7 @@
   <script defer src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
 </head>
 <body class="community-page">
+  <div id="snowfall" aria-hidden="true"></div>
   <script>
     if (localStorage.getItem("thinkbaby_reduce_motion") === "true") {
       document.body.classList.add("reduce-motion");
@@ -384,8 +391,8 @@
         <div class="channel-heading"><span>TEXT CHANNELS</span><span>{{ channels|length }}</span></div>
         <nav class="channel-list" aria-label="Text channels">
           {% for item in channels %}
-          <a class="channel-link" href="{{ url_for('index', channel=item['slug']) }}" {% if item["id"] == channel["id"] %}aria-current="page"{% endif %}>
-            <span class="channel-hash">{% if item["slug"] == "general" %}<iconify-icon icon="fluent-emoji:fire" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "updates" %}<iconify-icon icon="fluent-emoji:megaphone" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "ideas" %}<iconify-icon icon="fluent-emoji:light-bulb" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "links" %}<iconify-icon icon="fluent-emoji:link" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "rules" %}<iconify-icon icon="fluent-emoji:scroll" aria-hidden="true"></iconify-icon>{% elif item["is_owner_only"] %}{{ icon("shield") }}{% elif item["is_staff"] %}{{ icon("settings") }}{% elif item["read_only"] %}{{ icon("book") }}{% else %}{{ icon("hash") }}{% endif %}</span><span>{{ item["name"] }}</span>
+          <a class="channel-link" data-channel-slug="{{ item['slug'] }}" href="{{ url_for('index', channel=item['slug']) }}" {% if item["id"] == channel["id"] %}aria-current="page"{% endif %}>
+            <span class="channel-hash">{% if item["slug"] == "general" %}<iconify-icon icon="fluent-emoji:fire" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "updates" %}<iconify-icon icon="fluent-emoji:megaphone" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "ideas" %}<iconify-icon icon="fluent-emoji:light-bulb" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "links" %}<iconify-icon icon="fluent-emoji:link" aria-hidden="true"></iconify-icon>{% elif item["slug"] == "rules" %}<iconify-icon icon="fluent-emoji:scroll" aria-hidden="true"></iconify-icon>{% elif item["is_owner_only"] %}{{ icon("shield") }}{% elif item["is_staff"] %}{{ icon("settings") }}{% elif item["read_only"] %}{{ icon("book") }}{% else %}{{ icon("hash") }}{% endif %}</span><span>{{ item["name"] }}</span><span class="channel-unread" data-unread-badge hidden></span>
           </a>
           {% endfor %}
         </nav>
@@ -396,8 +403,8 @@
           {% for item in dm_channels %}
           {% set other_id = item["dm_user2"] if item["dm_user1"] == user["id"] else item["dm_user1"] %}
           {% set other = members|selectattr("id", "equalto", other_id)|first %}
-          <a class="channel-link" href="{{ url_for('index', channel=item['slug']) }}" {% if item["id"] == channel["id"] %}aria-current="page"{% endif %}>
-            <span class="channel-hash">{{ icon("message") }}</span><span>{{ other["username"] if other else "Direct message" }}</span>
+          <a class="channel-link" data-channel-slug="{{ item['slug'] }}" href="{{ url_for('index', channel=item['slug']) }}" {% if item["id"] == channel["id"] %}aria-current="page"{% endif %}>
+            <span class="channel-hash">{{ icon("message") }}</span><span>{{ other["username"] if other else "Direct message" }}</span><span class="channel-unread" data-unread-badge hidden></span>
           </a>
           {% endfor %}
         </nav>
@@ -511,11 +518,22 @@
           <span id="reply-target-text"></span>
           <button class="reply-clear" id="reply-clear" type="button" aria-label="Cancel reply">×</button>
         </div>
+        {% if channel["slug"] == "updates" and user["role"] != "Owner" %}
+        <div class="read-only-note">Only the Owner can post in #updates</div>
+        <form class="chat-form" id="chat-form" hidden>
+          <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" disabled aria-label="Write a message">
+          <button class="send-button" type="submit" disabled aria-label="Send message">{{ icon("send") }}</button>
+        </form>
+        {% else %}
+        {% if user["role"] == "Owner" and channel["slug"] == "general" %}
+        <button class="primary trivia-start" id="start-trivia" type="button">Start trivia</button>
+        {% endif %}
         <form class="chat-form" id="chat-form">
           <input class="chat-input" id="message-input" maxlength="1000" autocomplete="off" placeholder="{{ 'Only the owner can post in this channel.' if not can_send_messages else 'Message #thinkbaby…' }}" aria-label="Write a message" {% if not can_send_messages %}disabled{% else %}required{% endif %}>
           <button class="send-button" type="submit" aria-label="Send message" {% if not can_send_messages %}disabled{% endif %}>{{ icon("send") }}</button>
         </form>
-        <div class="chat-hint"><span>{{ "Read-only channel · only the owner can post" if not can_send_messages else "Enter to send · @ to tag · !trivia / !answer A · /help for staff" }}</span><span>Polling live</span></div>
+        {% endif %}
+        <div class="chat-hint"><span>{% if channel["slug"] == "updates" and user["role"] != "Owner" %}Official channel · read only{% elif not can_send_messages %}Read-only channel · only the owner can post{% else %}Enter to send · @ to tag · !help / !coins / !weather / !8ball{% endif %}</span><span>Polling live</span></div>
         <div class="error-line" id="chat-error" role="alert"></div>
       </div>
     </section>
@@ -549,11 +567,20 @@
         path.setAttribute("d", pathData);
         svg.append(path);
       });
+
+      const startTriviaButton = document.getElementById("start-trivia");
+      if (startTriviaButton) {
+        startTriviaButton.addEventListener("click", () => {
+          messageInput.value = "!trivia";
+          document.getElementById("chat-form").requestSubmit();
+        });
+      }
       return svg;
     }
     const actorRank = {{ role_rank }};
     const roleRanks = {{ role_ranks|tojson }};
     const roleBadges = {{ role_badges|tojson }};
+    const roleEmblems = {{ role_emblems|tojson }};
     const nameGradientStyles = {{ name_gradient_styles|tojson }};
     const christmasTagNames = {{ christmas_tag_names|list|tojson }};
     const chatBannerEmojis = {{ chat_banner_emojis|tojson }};
@@ -593,11 +620,56 @@
     let experienceStarted = false;
     let soundPollInProgress = false;
     const soundBuffers = {};
+    let lastUnreadCounts = null;
 
     function api(path, options = {}) {
       const headers = { "X-CSRF-Token": csrfToken, ...(options.headers || {}) };
       return fetch(path, { ...options, headers });
     }
+
+    async function refreshUnreadChannels() {
+      const response = await api("/api/unread");
+      if (!response.ok) throw new Error("Unread channel counts could not be refreshed.");
+      const data = await response.json();
+      let increased = false;
+      document.querySelectorAll("[data-channel-slug]").forEach((link) => {
+        const slug = link.dataset.channelSlug;
+        const unread = Number(data.unread[slug] || 0);
+        const badge = link.querySelector("[data-unread-badge]");
+        if (!badge) return;
+        badge.hidden = unread === 0;
+        badge.textContent = unread > 99 ? "99+" : String(unread);
+        if (lastUnreadCounts && unread > Number(lastUnreadCounts[slug] || 0)) increased = true;
+      });
+      if (increased && audioReady) {
+        playSound("ping").catch((error) => {
+          chatError.textContent = error.message || "Unread notification sound could not be played.";
+        });
+      }
+      lastUnreadCounts = data.unread;
+    }
+
+    document.querySelectorAll("[data-channel-slug]").forEach((link) => {
+      link.addEventListener("click", async (event) => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const href = link.href;
+        try {
+          const response = await api(`/api/channels/${encodeURIComponent(link.dataset.channelSlug)}/read`, {
+            method: "POST"
+          });
+          if (!response.ok) throw new Error("Channel could not be marked as read.");
+          const badge = link.querySelector("[data-unread-badge]");
+          if (badge) {
+            badge.hidden = true;
+            badge.textContent = "";
+          }
+        } catch (error) {
+          console.error(error.message || "Channel could not be marked as read.");
+        }
+        window.location.assign(href);
+      });
+    });
 
     function ensureAudioContext() {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -696,6 +768,9 @@
       experienceStarted = true;
       refreshPresence();
       loadMessages();
+      refreshUnreadChannels().catch((error) => {
+        console.error(error.message || "Unread channel counts could not be refreshed.");
+      });
       pollSoundboard().catch((error) => {
         chatError.textContent = error.message || "Soundboard could not be refreshed.";
       });
@@ -851,7 +926,16 @@
       role.textContent = message.is_bot
         ? "BOT"
         : `${message.role_badge ? message.role_badge + " " : ""}${message.role}`;
+      if (!message.is_bot && roleEmblems[message.role]) {
+        role.innerHTML = roleEmblems[message.role];
+      }
       const metaNodes = [name, role];
+      if (message.badge) {
+        const messageBadge = document.createElement("span");
+        messageBadge.className = `message-badge message-badge-${message.badge.toLowerCase()}`;
+        messageBadge.textContent = message.badge;
+        metaNodes.unshift(messageBadge);
+      }
       if (message.custom_tag) {
         const tag = document.createElement("span");
         tag.className = `message-role${christmasTagNames.includes(message.custom_tag) ? " christmas-tag" : ""}`;
@@ -1093,7 +1177,7 @@
       const content = messageInput.value.trim();
       if (!content) return;
       chatError.textContent = "";
-      if (/^!(trivia|answer)\b/i.test(content)) {
+      if (/^!(trivia|answer|help|coins|weather|8ball)\b/i.test(content)) {
         try {
           const response = await api("/api/trivia", {
             method: "POST",
@@ -1103,6 +1187,9 @@
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Trivia command could not be run.");
           messageInput.value = "";
+          if (Number.isFinite(data.coins)) {
+            document.getElementById("wallet-balance").textContent = data.coins;
+          }
           chatError.textContent = data.result || "";
           await loadMessages();
         } catch (error) {
@@ -1646,7 +1733,11 @@
         }
         const status = document.createElement("span");
         status.className = "presence-status";
-        status.textContent = `${roleBadges[member.role] || ""} ${member.role}`;
+        if (roleEmblems[member.role]) {
+          status.innerHTML = roleEmblems[member.role];
+        } else {
+          status.textContent = `${roleBadges[member.role] || ""} ${member.role}`;
+        }
         copy.append(name, status);
         const dot = document.createElement("span");
         dot.className = "presence-dot";
@@ -1752,6 +1843,13 @@
       if (!document.hidden && experienceStarted) loadMessages();
     }, 5000);
     window.setInterval(() => {
+      if (!document.hidden && experienceStarted) {
+        refreshUnreadChannels().catch((error) => {
+          console.error(error.message || "Unread channel counts could not be refreshed.");
+        });
+      }
+    }, 5000);
+    window.setInterval(() => {
       if (!document.hidden && audioReady) {
         pollSoundboard().catch((error) => {
           chatError.textContent = error.message || "Soundboard could not be refreshed.";
@@ -1775,40 +1873,6 @@
       }
     });
   </script>
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      if (document.body.classList.contains("reduce-motion") ||
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      if (!window.tsParticles) {
-        console.error("Snowfall could not start because tsParticles did not load.");
-        return;
-      }
-      window.tsParticles.load("snowfall", {
-        fullScreen: { enable: false },
-        fpsLimit: 30,
-        detectRetina: true,
-        particles: {
-          number: { value: 55, density: { enable: true, area: 1000 } },
-          color: { value: "#f8fafc" },
-          opacity: { value: { min: 0.2, max: 0.65 } },
-          size: { value: { min: 1, max: 3 } },
-          move: {
-            enable: true,
-            direction: "bottom",
-            speed: { min: 0.35, max: 1.1 },
-            straight: true,
-            outModes: { default: "out" }
-          }
-        },
-        interactivity: {
-          events: { onHover: { enable: false }, onClick: { enable: false } }
-        }
-      }).catch((error) => {
-        console.error("Snowfall could not be initialized.", error);
-      });
-    });
-  </script>
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
   <script defer src="{{ url_for('static', filename='chat-banner-scenes.js') }}"></script>
   <script defer src="{{ url_for('static', filename='weather-banners.js') }}"></script>
   <footer style="padding:18px;text-align:center;font-size:12px"><a href="{{ url_for('licenses') }}">Licenses, warranty, and source code</a></footer>

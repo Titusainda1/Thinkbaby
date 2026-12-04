@@ -993,3 +993,198 @@ body.shop-page::before {
     grid-template-columns: 1fr;
   }
 }
+
+body {
+  min-height: 100vh;
+  background-color: #060b1c;
+  background-image:
+    linear-gradient(rgba(6, 11, 28, 0.35), rgba(6, 11, 28, 0.35)),
+    url("/static/bikini-bottom-christmas.png");
+  background-position: center, center;
+  background-attachment: fixed, fixed;
+  background-size: cover, cover;
+}
+
+#snowfall {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+body:not(.shop-page) .topbar,
+body:not(.shop-page) .community-panel,
+body:not(.shop-page) .people-panel,
+body:not(.shop-page) .chat-panel,
+.shop-page .topbar,
+.shop-page .item,
+.shop-page .owner-tools,
+.shop-page .shop-tools,
+.shop-page .shop-sections {
+  border-color: rgba(139, 92, 246, 0.25);
+  background-color: rgba(10, 16, 36, 0.72);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+body:not(.shop-page) .topbar,
+.shop-page .topbar {
+  position: relative;
+  z-index: 2;
+}
+
+body:not(.shop-page) .brand img,
+.shop-page .brand img {
+  filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.75));
+}
+
+body:not(.shop-page) .wallet,
+.shop-page .wallet {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.18);
+}
+
+body:not(.shop-page) .primary,
+body:not(.shop-page) .send-button,
+body:not(.shop-page) .sidebar-tab[aria-selected="true"],
+body:not(.shop-page) .audio-gate-card button,
+.shop-page button:not(.back) {
+  background: linear-gradient(120deg, #8b5cf6, #38bdf8);
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.28);
+}
+
+body:not(.shop-page) .chat-input:focus,
+body:not(.shop-page) input[type="url"]:focus {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(rgba(26, 30, 46, 0.96), rgba(26, 30, 46, 0.96)) padding-box,
+    repeating-linear-gradient(135deg, #ef4444 0 7px, #fff 7px 14px) border-box;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.25);
+}
+
+body:not(.shop-page) .channel-unread {
+  display: inline-grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  margin-left: auto;
+  border-radius: 999px;
+  padding: 0 5px;
+  color: #fff;
+  background: #ef4444;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.75);
+  font-size: 9px;
+  font-weight: 850;
+}
+
+.message-badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-radius: 999px;
+  padding: 3px 8px;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.message-badge-moderation {
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.4);
+}
+
+.role-emblem {
+  display: inline-block;
+  width: auto;
+  height: 24px;
+  overflow: visible;
+  vertical-align: middle;
+}
+
+.role-emblem.owner {
+  animation: ownerEmblemShimmer 4.5s ease-in-out infinite;
+}
+
+.role-emblem.admin {
+  filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.5));
+}
+
+.role-emblem.moderator {
+  filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.65));
+}
+
+@keyframes ownerEmblemShimmer {
+  0%, 74%, 100% { filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.55)); }
+  82% { filter: brightness(1.45) drop-shadow(0 0 8px rgba(251, 191, 36, 0.9)); }
+}
+
+.shop-page .shop-sections {
+  position: sticky;
+  z-index: 5;
+  top: 8px;
+  padding: 10px;
+}
+
+.shop-page .shop-category-heading {
+  position: sticky;
+  z-index: 3;
+  top: 70px;
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgba(10, 16, 36, 0.92);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.shop-page .item.mythic-item {
+  border-color: rgba(251, 191, 36, 0.62);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.13);
+}
+
+.shop-page .item.mythic-item::before {
+  position: absolute;
+  z-index: 0;
+  inset: -1px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #fbbf24, #fff7c2, #8b5cf6, #38bdf8, #fbbf24) border-box;
+  content: "";
+  pointer-events: none;
+  animation: mythicBorder 5s linear infinite;
+}
+
+.shop-page .item.mythic-item > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes mythicBorder {
+  50% { filter: brightness(1.45); }
+}
+
+html {
+  scrollbar-color: #8b5cf6 #0b1020;
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: rgba(11, 16, 32, 0.8); }
+::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(11, 16, 32, 0.8);
+  border-radius: 999px;
+  background: linear-gradient(#8b5cf6, #38bdf8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #snowfall { display: none; }
+  .role-emblem.owner,
+  .shop-page .item.mythic-item::before { animation: none; }
+}
