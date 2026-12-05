@@ -97,9 +97,6 @@
     .people-heading { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 10px; color: #777; font-size: 9px; font-weight: 850; letter-spacing: .12em; }
     .presence-row { position:relative; isolation:isolate; display: grid; grid-template-columns: 38px minmax(0, 1fr) 9px; align-items: center; gap: 8px; min-height: 52px; overflow: hidden; border-radius: 8px; padding: 7px 8px; text-decoration: none; }
     .presence-banner { position:absolute; z-index:0; inset:0; width:100%; height:100%; display:flex; align-items:center; justify-content:flex-end; overflow:hidden; border-radius:inherit; padding-right:21px; font-size:32px; pointer-events:none; background-size:cover; background-position:center; }
-    .presence-banner::before { position:absolute; z-index:0; inset:0; content:""; pointer-events:none; background:linear-gradient(90deg, rgba(11,13,20,.72) 0%, rgba(11,13,20,.34) 58%, rgba(11,13,20,.12) 100%); }
-    .presence-banner > * { position:relative; z-index:1; }
-    .presence-banner img, .presence-banner video { width:100%; height:100%; object-fit:cover; }
     .presence-row > :not(.presence-banner) { position:relative; z-index:1; }
     .presence-row:hover { background: #ffffff0b; }
     .presence-avatar { position: relative; display: grid; width: 38px; height: 38px; place-items: center; border-radius: 50%; color: #111; background: #d1d1d1; font-size: 12px; font-weight: 800; }
