@@ -248,6 +248,43 @@ th {
   background-size: cover, 200% 100%, cover;
 }
 
+.chat-banner-banner-snow-day-cutouts {
+  --chat-banner-bg:
+    radial-gradient(circle at 22% 24%, #ffffff 0 3px, transparent 4px),
+    radial-gradient(circle at 68% 40%, #ffffff 0 2px, transparent 3px),
+    linear-gradient(160deg, #bfe0ff, #f2f9ff),
+    url("/static/banners/snow-day-cutouts.svg");
+  background-size: cover, 90px 90px, cover, cover;
+}
+
+.chat-banner-banner-winter-bus-stop-friends {
+  --chat-banner-bg:
+    linear-gradient(180deg, transparent 55%, #11182766 56%),
+    url("/static/banners/winter-bus-stop-friends.svg");
+  background-size: cover, cover;
+}
+
+.chat-banner-banner-woodland-critter-christmas {
+  --chat-banner-bg:
+    radial-gradient(ellipse at 50% 120%, #0b3d2e 0 40%, transparent 41%),
+    url("/static/banners/woodland-critter-christmas.svg");
+  background-size: cover, cover;
+}
+
+.chat-banner-banner-holiday-toy-train {
+  --chat-banner-bg:
+    linear-gradient(180deg, transparent 70%, #1f1530 71%),
+    url("/static/banners/holiday-toy-train.svg");
+  background-size: cover, cover;
+}
+
+.chat-banner-banner-pastel-sky-parade {
+  --chat-banner-bg:
+    linear-gradient(160deg, #fbcfe8, #e9d5ff 55%, #bfdbfe),
+    url("/static/banners/pastel-sky-parade.svg");
+  background-size: cover, cover;
+}
+
 .chat-banner-scene-loaded {
   background-image: none;
 }

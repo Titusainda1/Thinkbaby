@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 160" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sdc-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe0ff"/>
+      <stop offset="1" stop-color="#f2f9ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="160" fill="url(#sdc-sky)"/>
+  <circle cx="70" cy="42" r="24" fill="#ffffff" opacity=".92" data-animate="float"/>
+  <circle cx="150" cy="30" r="14" fill="#ffffff" opacity=".8" data-animate="drift"/>
+  <circle cx="300" cy="50" r="20" fill="#ffffff" opacity=".85" data-animate="float"/>
+  <g fill="#ffffff" opacity=".9">
+    <circle cx="40" cy="90" r="3" data-animate="snow"/>
+    <circle cx="110" cy="120" r="2.4" data-animate="snow"/>
+    <circle cx="210" cy="80" r="2.8" data-animate="snow"/>
+    <circle cx="260" cy="130" r="2.2" data-animate="snow"/>
+    <circle cx="340" cy="100" r="3" data-animate="snow"/>
+    <circle cx="380" cy="60" r="2.4" data-animate="snow"/>
+  </g>
+  <path d="M0 132 Q60 108 120 130 T240 128 T360 132 T400 126 V160 H0 Z" fill="#ffffff" opacity=".95"/>
+  <path d="M0 146 Q80 128 160 144 T320 142 T400 146 V160 H0 Z" fill="#dbeafe"/>
+</svg>

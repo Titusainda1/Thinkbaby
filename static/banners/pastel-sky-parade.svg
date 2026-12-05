@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 160" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="psp-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbcfe8"/>
+      <stop offset="0.55" stop-color="#e9d5ff"/>
+      <stop offset="1" stop-color="#bfdbfe"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="160" fill="url(#psp-sky)"/>
+  <g data-animate="rise">
+    <ellipse cx="80" cy="70" rx="18" ry="22" fill="#f472b6"/>
+    <path d="M80 92 L80 104" stroke="#9d174d" stroke-width="2"/>
+    <ellipse cx="150" cy="54" rx="14" ry="18" fill="#60a5fa"/>
+    <path d="M150 72 L150 84" stroke="#1e40af" stroke-width="2"/>
+    <ellipse cx="300" cy="64" rx="16" ry="20" fill="#34d399"/>
+    <path d="M300 84 L300 96" stroke="#065f46" stroke-width="2"/>
+    <ellipse cx="350" cy="48" rx="12" ry="16" fill="#fbbf24"/>
+    <path d="M350 64 L350 76" stroke="#92400e" stroke-width="2"/>
+  </g>
+  <g>
+    <rect x="40" y="120" width="8" height="8" fill="#f87171" data-animate="twinkle"/>
+    <rect x="120" y="132" width="7" height="7" fill="#60a5fa" data-animate="twinkle"/>
+    <rect x="210" y="118" width="8" height="8" fill="#34d399" data-animate="twinkle"/>
+    <rect x="280" y="130" width="7" height="7" fill="#fbbf24" data-animate="twinkle"/>
+    <rect x="340" y="120" width="8" height="8" fill="#a78bfa" data-animate="twinkle"/>
+  </g>
+  <path d="M0 150 Q100 138 200 150 T400 148 V160 H0 Z" fill="#ffffff" opacity=".55"/>
+</svg>

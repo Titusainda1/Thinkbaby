@@ -2577,5 +2577,32 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertIsNone(row["banned_at"])
 
 
+    def test_every_chat_banner_style_has_rendering_assets(self):
+        styles = self.client.get("/static/thinkbaby-theme.css")
+        css = styles.get_data()
+        styles.close()
+        for key in thinkbaby.CHAT_BANNER_STYLES:
+            if key.startswith("flag-"):
+                continue
+            self.assertIn(
+                ("chat-banner-" + key).encode(), css, f"missing CSS for {key}"
+            )
+        for artwork in (
+            "snow-day-cutouts.svg",
+            "winter-bus-stop-friends.svg",
+            "woodland-critter-christmas.svg",
+            "holiday-toy-train.svg",
+            "pastel-sky-parade.svg",
+        ):
+            response = self.client.get(f"/static/banners/{artwork}")
+            self.assertEqual(response.status_code, 200, artwork)
+            self.assertEqual(
+                ElementTree.fromstring(response.data).tag,
+                "{http://www.w3.org/2000/svg}svg",
+                artwork,
+            )
+            response.close()
+
+
 if __name__ == "__main__":
     unittest.main()

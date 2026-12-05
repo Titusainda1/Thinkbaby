@@ -10,7 +10,12 @@
     "chat-banner-banner-orange-parka": "orange-parka.svg",
     "chat-banner-banner-christmas-aurora": "north-pole-aurora.svg",
     "chat-banner-banner-festive-lights": "festive-lights.svg",
-    "chat-banner-banner-candy-cane": "peppermint-shimmer.svg"
+    "chat-banner-banner-candy-cane": "peppermint-shimmer.svg",
+    "chat-banner-banner-snow-day-cutouts": "snow-day-cutouts.svg",
+    "chat-banner-banner-winter-bus-stop-friends": "winter-bus-stop-friends.svg",
+    "chat-banner-banner-woodland-critter-christmas": "woodland-critter-christmas.svg",
+    "chat-banner-banner-holiday-toy-train": "holiday-toy-train.svg",
+    "chat-banner-banner-pastel-sky-parade": "pastel-sky-parade.svg"
   };
   const sceneMarkup = new Map();
   const instances = new Map();

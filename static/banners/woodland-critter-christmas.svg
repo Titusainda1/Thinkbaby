@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 160" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wcc-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f2a2e"/>
+      <stop offset="1" stop-color="#1d4a44"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="160" fill="url(#wcc-sky)"/>
+  <g fill="#0b3d2e">
+    <path d="M40 150 L60 90 L80 150 Z" data-animate="sway"/>
+    <path d="M90 150 L110 70 L130 150 Z"/>
+    <path d="M300 150 L320 84 L340 150 Z" data-animate="sway"/>
+    <path d="M350 150 L368 96 L386 150 Z"/>
+  </g>
+  <g data-animate="bob">
+    <ellipse cx="180" cy="128" rx="20" ry="16" fill="#f59e0b"/>
+    <circle cx="180" cy="108" r="12" fill="#fbbf24"/>
+    <circle cx="176" cy="106" r="1.6" fill="#111827"/>
+    <circle cx="186" cy="106" r="1.6" fill="#111827"/>
+    <ellipse cx="230" cy="132" rx="16" ry="13" fill="#f472b6"/>
+    <circle cx="230" cy="116" r="10" fill="#f9a8d4"/>
+    <circle cx="227" cy="114" r="1.4" fill="#111827"/>
+    <circle cx="234" cy="114" r="1.4" fill="#111827"/>
+  </g>
+  <g fill="#fff7ed" opacity=".85">
+    <circle cx="120" cy="36" r="2" data-animate="snow"/>
+    <circle cx="260" cy="28" r="2.4" data-animate="snow"/>
+    <circle cx="340" cy="46" r="2" data-animate="snow"/>
+  </g>
+</svg>
