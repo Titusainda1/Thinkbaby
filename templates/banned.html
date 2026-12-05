@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='thinkbaby.png') }}">
+  <title>Account banned · thinkbaby</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f0f0ee; background: #100e18; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 20px; background: radial-gradient(ellipse at 50% 0%, #5a1f2a 0, transparent 34rem), #100e18; }
+    main { width: min(520px, 100%); padding: 34px; border: 1px solid #7f343f; border-radius: 19px; background: linear-gradient(155deg, #241417, #150f13); box-shadow: 0 22px 70px #0008; }
+    .mark { display: block; width: 54px; height: 54px; margin-bottom: 20px; border: 1px solid #a15560; border-radius: 15px; object-fit: cover; }
+    .badge { display: inline-block; margin-bottom: 12px; border: 1px solid #b45563; border-radius: 999px; padding: 4px 11px; color: #fecaca; background: #7f1d1d33; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: 25px; letter-spacing: -.04em; }
+    .sub { margin: 9px 0 22px; color: #c9a7ad; font-size: 13px; line-height: 1.6; }
+    .facts { display: grid; gap: 10px; margin: 0 0 22px; padding: 0; list-style: none; }
+    .facts li { border: 1px solid #5a2b33; border-radius: 12px; padding: 12px 14px; background: #1d1216; }
+    .facts .label { display: block; margin-bottom: 3px; color: #a97f86; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+    .facts .value { color: #f3e3e5; font-size: 14px; line-height: 1.5; }
+    .reason { color: #ffd9dd; }
+    label { display: block; margin: 15px 0 7px; color: #d8bcc1; font-size: 12px; font-weight: 650; }
+    textarea { width: 100%; min-height: 104px; resize: vertical; border: 1px solid #5a2b33; border-radius: 10px; outline: none; padding: 12px; color: #f1f1f1; background: #140d10; font: inherit; }
+    textarea:focus { border-color: #c5707c; box-shadow: 0 0 0 3px #ffffff14; }
+    button { width: 100%; margin-top: 16px; border: 0; border-radius: 10px; padding: 12px; color: #1a0d10; background: linear-gradient(135deg, #ffd0d6, #e79aa5); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .status { margin: 14px 0 0; border: 1px solid #5a2b33; border-radius: 9px; padding: 10px; color: #f3d6da; background: #7f1d1d22; font-size: 12px; line-height: 1.5; }
+    .status.error { border-color: #7f343f; color: #fecaca; background: #7f1d1d25; }
+    .status.success { border-color: #2f6b4f; color: #bbf7d0; background: #14532d25; }
+    .pending { margin: 0 0 22px; border: 1px solid #6b5a2f; border-radius: 12px; padding: 12px 14px; color: #fde68a; background: #422006; font-size: 12px; line-height: 1.5; }
+    .actions { margin-top: 22px; display: flex; gap: 10px; }
+    .actions form { flex: 1; margin: 0; }
+    .logout { margin-top: 0; color: #e7def1; background: #ffffff10; border: 1px solid #5a2b33; }
+    a { color: #f0a8b2; }
+    .foot { margin-top: 20px; color: #8d6b70; font-size: 11px; line-height: 1.6; text-align: center; }
+  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
+</head>
+<body>
+  <main>
+    <img class="mark" src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">
+    <span class="badge">Account suspended</span>
+    <h1>You've been banned</h1>
+    <p class="sub">Hi {{ user["username"] }}, your access to Thinkbaby has been suspended. You can review the details below and submit an appeal if you believe this was a mistake.</p>
+
+    <ul class="facts">
+      <li>
+        <span class="label">Reason</span>
+        <span class="value reason">{% if ban_reason %}{{ ban_reason }}{% else %}No reason was provided by the moderation team.{% endif %}</span>
+      </li>
+      <li>
+        <span class="label">Banned since</span>
+        <span class="value" id="banned-since">{{ banned_at_text }}</span>
+      </li>
+      <li>
+        <span class="label">Time banned</span>
+        <span class="value" id="ban-duration" data-since="{{ banned_at_iso }}">{{ ban_duration }}</span>
+      </li>
+    </ul>
+
+    {% if has_pending_appeal %}
+      <p class="pending">Your appeal is being reviewed by the Owner. You'll regain access automatically if it's approved.</p>
+    {% else %}
+      <form id="appeal-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="appeal-message">Appeal message</label>
+        <textarea id="appeal-message" name="message" maxlength="1000" placeholder="Explain what happened and why you think the ban should be lifted." required></textarea>
+        <button type="submit" id="appeal-submit">Submit appeal</button>
+        <p class="status" id="appeal-status" role="status" hidden></p>
+      </form>
+    {% endif %}
+
+    {% if last_appeal and not has_pending_appeal %}
+      <p class="status">Your last appeal ({{ last_appeal["status"] }}) was submitted on {{ last_appeal["created_at"] }}.</p>
+    {% endif %}
+
+    <div class="actions">
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="logout">Sign out</button>
+      </form>
+    </div>
+    <p class="foot">Thinkbaby moderation · <a href="{{ url_for('moderation_rules') }}">Community rules</a></p>
+  </main>
+  <script>
+    (function () {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+      const durationEl = document.getElementById("ban-duration");
+      const sinceIso = durationEl ? durationEl.dataset.since : "";
+      const since = sinceIso ? Date.parse(sinceIso) : NaN;
+
+      function humanize(totalSeconds) {
+        totalSeconds = Math.max(0, Math.floor(totalSeconds));
+        const days = Math.floor(totalSeconds / 86400);
+        const hours = Math.floor((totalSeconds % 86400) / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+        const parts = [];
+        if (days) parts.push(days + " day" + (days !== 1 ? "s" : ""));
+        if (hours) parts.push(hours + " hour" + (hours !== 1 ? "s" : ""));
+        if (minutes) parts.push(minutes + " minute" + (minutes !== 1 ? "s" : ""));
+        if (!parts.length) parts.push(seconds + " second" + (seconds !== 1 ? "s" : ""));
+        return parts.join(" ");
+      }
+
+      function tick() {
+        if (!durationEl || !Number.isFinite(since)) return;
+        durationEl.textContent = humanize((Date.now() - since) / 1000);
+      }
+      if (Number.isFinite(since)) {
+        tick();
+        window.setInterval(tick, 1000);
+      }
+
+      const form = document.getElementById("appeal-form");
+      if (form) {
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const statusEl = document.getElementById("appeal-status");
+          const submit = document.getElementById("appeal-submit");
+          const message = document.getElementById("appeal-message").value.trim();
+          if (!message) return;
+          submit.disabled = true;
+          statusEl.hidden = false;
+          statusEl.className = "status";
+          statusEl.textContent = "Submitting…";
+          try {
+            const response = await fetch("/api/ban-appeal", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+              body: JSON.stringify({ message }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Your appeal could not be submitted.");
+            statusEl.className = "status success";
+            statusEl.textContent = "Your appeal has been submitted and is awaiting review.";
+            form.reset();
+            submit.textContent = "Appeal submitted";
+          } catch (error) {
+            statusEl.className = "status error";
+            statusEl.textContent = error.message || "Your appeal could not be submitted.";
+            submit.disabled = false;
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -518,6 +518,7 @@ def init_db():
             custom_tag TEXT NOT NULL DEFAULT '',
             muted_until TEXT,
             banned_at TEXT,
+            ban_reason TEXT NOT NULL DEFAULT '',
             theme_color TEXT NOT NULL DEFAULT '#c084fc',
             coins INTEGER NOT NULL DEFAULT 0,
             last_coin_reward_at TEXT,
@@ -708,6 +709,18 @@ def init_db():
             attempts INTEGER NOT NULL,
             window_started REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS ban_appeals (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            message TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'declined')),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            reviewed_by INTEGER REFERENCES users(id),
+            reviewed_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ban_appeals_pending_user_idx
+            ON ban_appeals(user_id) WHERE status = 'pending';
         CREATE INDEX IF NOT EXISTS messages_created_idx ON messages(id);
         """
     )
@@ -731,6 +744,7 @@ def init_db():
         "custom_tag_color",
         "muted_until",
         "banned_at",
+        "ban_reason",
         "last_seen_at",
         "theme_color",
         "coins",
@@ -771,6 +785,8 @@ def init_db():
             if column in {"is_premium", "is_bot"}:
                 default = " INTEGER NOT NULL DEFAULT 0"
             if column == "join_message":
+                default = " TEXT NOT NULL DEFAULT ''"
+            if column == "ban_reason":
                 default = " TEXT NOT NULL DEFAULT ''"
             if column in {"xp", "chess_wins", "checkers_wins"}:
                 default = " INTEGER NOT NULL DEFAULT 0"
@@ -1276,7 +1292,7 @@ def load_user_and_check_csrf():
             g.user = database.execute(
                 "SELECT * FROM users WHERE id = ?", (g.user["id"],)
             ).fetchone()
-        if became_online:
+        if became_online and not is_banned(g.user):
             joiner = database.execute(
                 "SELECT id, is_premium, join_message FROM users WHERE id = ?",
                 (g.user["id"],),
@@ -1347,7 +1363,38 @@ def add_security_headers(response):
     return response
 
 
+def is_banned(user):
+    return user is not None and user["banned_at"] is not None
+
+
+def ban_redirect_response():
+    """Return the correct "you are banned" response for the current request."""
+    if request.path.startswith("/api/"):
+        return jsonify(
+            error="Your account has been banned.",
+            banned=True,
+            ban_url=url_for("banned"),
+        ), 403
+    return redirect(url_for("banned"))
+
+
 def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if g.user is None:
+            if request.path.startswith("/api/"):
+                return jsonify(error="Please sign in first."), 401
+            return redirect(url_for("login"))
+        if is_banned(g.user):
+            return ban_redirect_response()
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def login_required_allow_banned(view):
+    """Like login_required, but lets banned accounts through (for the ban screen)."""
+
     @wraps(view)
     def wrapped(*args, **kwargs):
         if g.user is None:
@@ -3230,7 +3277,12 @@ def login():
             ).fetchone()
             password_hash = user["password_hash"] if user else DUMMY_PASSWORD_HASH
             if user is not None and user["banned_at"] is not None:
-                error = "This account has been banned."
+                database.execute("DELETE FROM login_attempts WHERE ip_address = ?", (ip_address,))
+                database.commit()
+                session.clear()
+                session["user_id"] = user["id"]
+                session.permanent = True
+                return redirect(url_for("banned"))
             elif user is not None and check_password_hash(password_hash, password):
                 database.execute("DELETE FROM login_attempts WHERE ip_address = ?", (ip_address,))
                 database.commit()
@@ -3331,10 +3383,173 @@ def register():
 
 
 @app.post("/logout")
-@login_required
+@login_required_allow_banned
 def logout():
     session.clear()
     return redirect(url_for("login"))
+
+
+def humanize_duration(seconds):
+    seconds = max(0, int(seconds))
+    days, remainder = divmod(seconds, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, secs = divmod(remainder, 60)
+    parts = []
+    if days:
+        parts.append(f"{days} day{'s' if days != 1 else ''}")
+    if hours:
+        parts.append(f"{hours} hour{'s' if hours != 1 else ''}")
+    if minutes:
+        parts.append(f"{minutes} minute{'s' if minutes != 1 else ''}")
+    if not parts:
+        parts.append(f"{secs} second{'s' if secs != 1 else ''}")
+    return " ".join(parts)
+
+
+@app.get("/banned")
+@login_required_allow_banned
+def banned():
+    if not is_banned(g.user):
+        return redirect(url_for("index"))
+    database = get_db()
+    now = datetime.now(timezone.utc)
+    banned_at = None
+    try:
+        banned_at = datetime.fromisoformat(g.user["banned_at"])
+    except (TypeError, ValueError):
+        banned_at = None
+    if banned_at is not None and banned_at.tzinfo is None:
+        banned_at = banned_at.replace(tzinfo=timezone.utc)
+    elapsed = (now - banned_at).total_seconds() if banned_at is not None else 0
+    appeal = database.execute(
+        "SELECT id, message, status, created_at FROM ban_appeals "
+        "WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+        (g.user["id"],),
+    ).fetchone()
+    pending_appeal = database.execute(
+        "SELECT 1 FROM ban_appeals WHERE user_id = ? AND status = 'pending'",
+        (g.user["id"],),
+    ).fetchone()
+    return render_template(
+        "banned.html",
+        user=g.user,
+        ban_reason=g.user["ban_reason"] or "",
+        banned_at_text=(
+            banned_at.strftime("%B %d, %Y at %H:%M UTC")
+            if banned_at is not None
+            else "an unknown time"
+        ),
+        banned_at_iso=banned_at.isoformat() if banned_at is not None else "",
+        ban_duration=humanize_duration(elapsed),
+        has_pending_appeal=pending_appeal is not None,
+        last_appeal=(
+            {
+                "message": appeal["message"],
+                "status": appeal["status"],
+                "created_at": appeal["created_at"],
+            }
+            if appeal is not None
+            else None
+        ),
+    )
+
+
+@app.post("/api/ban-appeal")
+@login_required_allow_banned
+def submit_ban_appeal():
+    if not is_banned(g.user):
+        return jsonify(error="Your account is not banned."), 400
+    data = request.get_json(silent=True) or {}
+    message = data.get("message") if isinstance(data, dict) else None
+    if not isinstance(message, str) or not message.strip():
+        return jsonify(error="Write a message for your appeal."), 400
+    message = message.strip()
+    if len(message) > 1000:
+        return jsonify(error="Appeals must be 1–1000 characters."), 400
+    database = get_db()
+    existing = database.execute(
+        "SELECT 1 FROM ban_appeals WHERE user_id = ? AND status = 'pending'",
+        (g.user["id"],),
+    ).fetchone()
+    if existing is not None:
+        return jsonify(error="You already have a pending appeal."), 409
+    cursor = database.execute(
+        "INSERT INTO ban_appeals (user_id, message) VALUES (?, ?)",
+        (g.user["id"], message),
+    )
+    database.commit()
+    return jsonify(id=cursor.lastrowid, status="pending"), 201
+
+
+@app.get("/api/owner/ban-appeals")
+@staff_required("Owner")
+def owner_ban_appeals():
+    rows = get_db().execute(
+        """
+        SELECT ban_appeals.id, ban_appeals.user_id, ban_appeals.message,
+               ban_appeals.status, ban_appeals.created_at, users.username,
+               users.banned_at, users.ban_reason
+        FROM ban_appeals
+        JOIN users ON users.id = ban_appeals.user_id
+        ORDER BY
+            CASE ban_appeals.status WHEN 'pending' THEN 0 ELSE 1 END,
+            ban_appeals.id DESC
+        """
+    ).fetchall()
+    appeals = [
+        {
+            "id": row["id"],
+            "user_id": row["user_id"],
+            "username": row["username"],
+            "message": row["message"],
+            "status": row["status"],
+            "created_at": row["created_at"],
+            "banned_at": row["banned_at"],
+            "ban_reason": row["ban_reason"] or "",
+        }
+        for row in rows
+    ]
+    return jsonify(appeals=appeals)
+
+
+@app.post("/api/owner/ban-appeals/<int:appeal_id>/resolve")
+@staff_required("Owner")
+def resolve_ban_appeal(appeal_id):
+    data = request.get_json(silent=True) or {}
+    decision = data.get("decision") if isinstance(data, dict) else None
+    if decision not in {"approve", "decline"}:
+        return jsonify(error="Choose approve or decline."), 400
+    database = get_db()
+    appeal = database.execute(
+        "SELECT * FROM ban_appeals WHERE id = ?", (appeal_id,)
+    ).fetchone()
+    if appeal is None:
+        return jsonify(error="That appeal could not be found."), 404
+    if appeal["status"] != "pending":
+        return jsonify(error="That appeal has already been reviewed."), 409
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if decision == "approve":
+        database.execute(
+            "UPDATE users SET banned_at = NULL, ban_reason = '' WHERE id = ?",
+            (appeal["user_id"],),
+        )
+    database.execute(
+        "UPDATE ban_appeals SET status = ?, reviewed_by = ?, reviewed_at = ? "
+        "WHERE id = ?",
+        (
+            "approved" if decision == "approve" else "declined",
+            g.user["id"],
+            now,
+            appeal_id,
+        ),
+    )
+    database.commit()
+    record_moderation_action(
+        appeal["user_id"],
+        "ban_appeal_approved" if decision == "approve" else "ban_appeal_declined",
+        f"{'approved' if decision == 'approve' else 'declined'} ban appeal #{appeal_id}",
+    )
+    return jsonify(status="approved" if decision == "approve" else "declined")
 
 
 @app.get("/proxy")
@@ -4381,12 +4596,13 @@ def run_staff_command():
         if command in {"/ban", "/unban"}:
             if actor_rank < ROLE_RANK["Admin"]:
                 return jsonify(error="Only Admins and above can ban users."), 403
+            reason = " ".join(args[1:]).strip() if command == "/ban" else ""
             banned_at = datetime.now(timezone.utc).isoformat(timespec="seconds") if command == "/ban" else None
             database.execute(
-                "UPDATE users SET banned_at=? WHERE id=?", (banned_at, target["id"])
+                "UPDATE users SET banned_at=?, ban_reason=? WHERE id=?",
+                (banned_at, reason[:500] if command == "/ban" else "", target["id"]),
             )
             database.commit()
-            reason = " ".join(args[1:]).strip() if command == "/ban" else ""
             details = (
                 f"banned {target['username']}: {reason[:300]}"
                 if command == "/ban" and reason

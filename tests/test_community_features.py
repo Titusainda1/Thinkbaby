@@ -1040,6 +1040,151 @@ class CommunityFeaturesTest(unittest.TestCase):
         messages = self.client.get("/api/messages?channel=general").get_json()["messages"]
         self.assertIn("banned MemberOne: Repeated spam", messages[-1]["content"])
 
+    def ban_member(self, reason="Repeated spam"):
+        response = self.client.post(
+            "/api/commands",
+            json={"command": f"/ban MemberOne {reason}"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_ban_stores_reason_on_the_account(self):
+        self.ban_member("Repeated spam")
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT banned_at, ban_reason FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+        self.assertIsNotNone(row["banned_at"])
+        self.assertEqual(row["ban_reason"], "Repeated spam")
+
+    def test_banned_member_is_redirected_to_the_ban_screen(self):
+        self.ban_member()
+        member = self.create_member_client()
+        response = member.get("/")
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/banned"))
+
+    def test_banned_member_api_returns_banned_flag(self):
+        self.ban_member()
+        member = self.create_member_client()
+        response = member.get("/api/messages?channel=general")
+        self.assertEqual(response.status_code, 403)
+        data = response.get_json()
+        self.assertTrue(data["banned"])
+        self.assertTrue(data["ban_url"].endswith("/banned"))
+
+    def test_ban_screen_shows_reason_and_banned_time(self):
+        self.ban_member("Harassment")
+        member = self.create_member_client()
+        page = member.get("/banned")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"Harassment", page.data)
+        self.assertIn(b"Banned since", page.data)
+        self.assertIn(b"Time banned", page.data)
+        self.assertIn(b"id=\"appeal-form\"", page.data)
+
+    def test_banned_member_can_submit_an_appeal(self):
+        self.ban_member()
+        member = self.create_member_client()
+        response = member.post(
+            "/api/ban-appeal",
+            json={"message": "I think this was a mistake."},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201)
+        with thinkbaby.app.app_context():
+            appeal = thinkbaby.get_db().execute(
+                "SELECT user_id, message, status FROM ban_appeals WHERE user_id = ?",
+                (self.member_id,),
+            ).fetchone()
+        self.assertEqual(appeal["message"], "I think this was a mistake.")
+        self.assertEqual(appeal["status"], "pending")
+
+    def test_banned_member_cannot_submit_two_pending_appeals(self):
+        self.ban_member()
+        member = self.create_member_client()
+        first = member.post(
+            "/api/ban-appeal",
+            json={"message": "First appeal."},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        second = member.post(
+            "/api/ban-appeal",
+            json={"message": "Second appeal."},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 409)
+
+    def test_owner_can_review_and_approve_a_ban_appeal(self):
+        self.ban_member()
+        member = self.create_member_client()
+        member.post(
+            "/api/ban-appeal",
+            json={"message": "Please reconsider."},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        listing = self.client.get("/api/owner/ban-appeals")
+        self.assertEqual(listing.status_code, 200)
+        appeal_id = listing.get_json()["appeals"][0]["id"]
+        resolved = self.client.post(
+            f"/api/owner/ban-appeals/{appeal_id}/resolve",
+            json={"decision": "approve"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(resolved.status_code, 200)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT banned_at, ban_reason FROM users WHERE id = ?",
+                (self.member_id,),
+            ).fetchone()
+        self.assertIsNone(row["banned_at"])
+        self.assertEqual(row["ban_reason"], "")
+        # The member now regains normal access.
+        self.assertEqual(member.get("/").status_code, 200)
+
+    def test_owner_can_decline_a_ban_appeal_and_keep_the_ban(self):
+        self.ban_member()
+        member = self.create_member_client()
+        member.post(
+            "/api/ban-appeal",
+            json={"message": "Please reconsider."},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        appeal_id = self.client.get("/api/owner/ban-appeals").get_json()["appeals"][0]["id"]
+        resolved = self.client.post(
+            f"/api/owner/ban-appeals/{appeal_id}/resolve",
+            json={"decision": "decline"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(resolved.status_code, 200)
+        with thinkbaby.app.app_context():
+            appeal = thinkbaby.get_db().execute(
+                "SELECT status FROM ban_appeals WHERE id = ?", (appeal_id,)
+            ).fetchone()
+            member_row = thinkbaby.get_db().execute(
+                "SELECT banned_at FROM users WHERE id = ?", (self.member_id,)
+            ).fetchone()
+        self.assertEqual(appeal["status"], "declined")
+        self.assertIsNotNone(member_row["banned_at"])
+
+    def test_logging_in_as_a_banned_user_goes_to_the_ban_screen(self):
+        self.ban_member()
+        client = thinkbaby.app.test_client()
+        with client.session_transaction() as session:
+            session["_csrf_token"] = "login-csrf-token"
+        response = client.post(
+            "/login",
+            data={
+                "username": "MemberOne",
+                "password": "test-password",
+                "csrf_token": "login-csrf-token",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/banned"))
+
     def test_owner_slash_role_command_can_assign_owner_and_timed_trial_roles(self):
         promoted = self.client.post(
             "/api/commands",

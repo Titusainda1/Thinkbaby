@@ -594,9 +594,24 @@
     let soundPollInProgress = false;
     const soundBuffers = {};
 
+    let banRedirecting = false;
+    function redirectToBanned(banUrl) {
+      if (banRedirecting) return;
+      banRedirecting = true;
+      window.location.href = banUrl || "/banned";
+    }
+
     function api(path, options = {}) {
       const headers = { "X-CSRF-Token": csrfToken, ...(options.headers || {}) };
-      return fetch(path, { ...options, headers });
+      return fetch(path, { ...options, headers }).then((response) => {
+        if (response.status === 403) {
+          return response.clone().json().then((data) => {
+            if (data && data.banned) redirectToBanned(data.ban_url);
+            return response;
+          }).catch(() => response);
+        }
+        return response;
+      });
     }
 
     function ensureAudioContext() {
