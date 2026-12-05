@@ -1579,6 +1579,10 @@ def add_security_headers(response):
 def ban_is_active(user):
     if user is None or user["banned_at"] is None:
         return False
+    # Owners can never be banned by ordinary moderation (and /ban refuses to
+    # target them). Ignore any stale/legacy ban record on an owner account.
+    if user["role"] == "Owner":
+        return False
     if user["ban_permanent"]:
         return True
     expires_at = user["ban_expires_at"]
@@ -1593,6 +1597,15 @@ def ban_is_active(user):
 def clear_expired_ban(database, user):
     if user is None or user["banned_at"] is None:
         return False
+    if user["role"] == "Owner":
+        database.execute(
+            "UPDATE users SET banned_at = NULL, ban_reason = '', ban_issued_by = NULL, "
+            "ban_expires_at = NULL, ban_permanent = 0 WHERE id = ?",
+            (user["id"],),
+        )
+        database.commit()
+        app.logger.info("Cleared stale ban record on owner id %s", user["id"])
+        return True
     if user["ban_permanent"] or not user["ban_expires_at"]:
         return False
     try:
@@ -4107,7 +4120,7 @@ def send_message():
     data = request.get_json(silent=True) or {}
     if not isinstance(data, dict):
         return jsonify(error="Message text is required."), 400
-    if g.user["muted_until"] is not None:
+    if g.user["muted_until"] is not None and g.user["role"] != "Owner":
         muted_until = g.user["muted_until"]
         try:
             if datetime.fromisoformat(muted_until) > datetime.now(timezone.utc):

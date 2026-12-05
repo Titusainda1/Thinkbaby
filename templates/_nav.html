@@ -5,20 +5,39 @@
     <span>thinkbaby</span>
   </a>
   <nav class="site-nav" aria-label="Main navigation">
-    <a href="{{ url_for('index') }}"{% if nav_active == 'index' %} aria-current="page"{% endif %}>Chat</a>
-    <a href="{{ url_for('web_browser') }}"{% if nav_active == 'web_browser' %} aria-current="page"{% endif %}>Browser</a>
-    <a href="{{ url_for('browser_games') }}"{% if nav_active == 'browser_games' %} aria-current="page"{% endif %}>Games</a>
-    <a href="{{ url_for('games') }}"{% if nav_active == 'games' %} aria-current="page"{% endif %}>Chess &amp; Checkers</a>
-    <a href="{{ url_for('casino') }}"{% if nav_active == 'casino' %} aria-current="page"{% endif %}>Casino</a>
-    <a href="{{ url_for('shop') }}"{% if nav_active == 'shop' %} aria-current="page"{% endif %}>Shop</a>
-    <a href="{{ url_for('leaderboard') }}"{% if nav_active == 'leaderboard' %} aria-current="page"{% endif %}>Leaderboard</a>
-    <a href="{{ url_for('profile') }}"{% if nav_active == 'profile' %} aria-current="page"{% endif %}>Profile</a>
-    <a href="{{ url_for('settings') }}"{% if nav_active == 'settings' %} aria-current="page"{% endif %}>Settings</a>
-    <a href="{{ url_for('moderation_rules') }}"{% if nav_active == 'moderation_rules' %} aria-current="page"{% endif %}>Rules</a>
-    <a href="{{ url_for('staff_applications') }}"{% if nav_active == 'staff_applications' %} aria-current="page"{% endif %}>Staff</a>
-    <a href="{{ url_for('premium') }}"{% if nav_active == 'premium' %} aria-current="page"{% endif %}>Premium</a>
+    <a class="site-nav-link" href="{{ url_for('index') }}"{% if nav_active == 'index' %} aria-current="page"{% endif %}>Chat</a>
+    <a class="site-nav-link" href="{{ url_for('web_browser') }}"{% if nav_active == 'web_browser' %} aria-current="page"{% endif %}>Browser</a>
+
+    <details class="nav-menu"{% if nav_active in ('browser_games', 'games', 'casino') %} data-active="true"{% endif %}>
+      <summary class="site-nav-link">Play</summary>
+      <div class="nav-menu-panel">
+        <a href="{{ url_for('browser_games') }}"{% if nav_active == 'browser_games' %} aria-current="page"{% endif %}>Games</a>
+        <a href="{{ url_for('games') }}"{% if nav_active == 'games' %} aria-current="page"{% endif %}>Chess &amp; Checkers</a>
+        <a href="{{ url_for('casino') }}"{% if nav_active == 'casino' %} aria-current="page"{% endif %}>Casino</a>
+      </div>
+    </details>
+
+    <details class="nav-menu"{% if nav_active in ('shop', 'leaderboard', 'profile', 'settings') %} data-active="true"{% endif %}>
+      <summary class="site-nav-link">Account</summary>
+      <div class="nav-menu-panel">
+        <a href="{{ url_for('shop') }}"{% if nav_active == 'shop' %} aria-current="page"{% endif %}>Shop</a>
+        <a href="{{ url_for('leaderboard') }}"{% if nav_active == 'leaderboard' %} aria-current="page"{% endif %}>Leaderboard</a>
+        <a href="{{ url_for('profile') }}"{% if nav_active == 'profile' %} aria-current="page"{% endif %}>Profile</a>
+        <a href="{{ url_for('settings') }}"{% if nav_active == 'settings' %} aria-current="page"{% endif %}>Settings</a>
+      </div>
+    </details>
+
+    <details class="nav-menu"{% if nav_active in ('moderation_rules', 'staff_applications', 'premium') %} data-active="true"{% endif %}>
+      <summary class="site-nav-link">Community</summary>
+      <div class="nav-menu-panel">
+        <a href="{{ url_for('moderation_rules') }}"{% if nav_active == 'moderation_rules' %} aria-current="page"{% endif %}>Rules</a>
+        <a href="{{ url_for('staff_applications') }}"{% if nav_active == 'staff_applications' %} aria-current="page"{% endif %}>Staff applications</a>
+        <a href="{{ url_for('premium') }}"{% if nav_active == 'premium' %} aria-current="page"{% endif %}>Premium</a>
+      </div>
+    </details>
+
+    {% if coins is defined and coins is not none %}
+    <a class="wallet" href="{{ url_for('shop') }}" title="Coin balance"><span aria-hidden="true">◉</span> <strong id="wallet-balance">{{ coins }}</strong></a>
+    {% endif %}
   </nav>
-  {% if coins is defined and coins is not none %}
-  <a class="wallet" href="{{ url_for('shop') }}" title="Coin balance"><span aria-hidden="true">◉</span> <strong id="wallet-balance">{{ coins }}</strong></a>
-  {% endif %}
 </header>

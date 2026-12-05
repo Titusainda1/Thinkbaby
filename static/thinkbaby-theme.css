@@ -1222,7 +1222,8 @@ body:not(.shop-page) .channel-unread {
   gap: 6px;
 }
 
-.site-nav a {
+.site-nav a,
+.nav-menu > summary {
   border: 1px solid var(--tb-border);
   border-radius: 999px;
   padding: 8px 12px;
@@ -1231,12 +1232,56 @@ body:not(.shop-page) .channel-unread {
   font-size: 12px;
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.nav-menu > summary::-webkit-details-marker {
+  display: none;
 }
 
 .site-nav a:hover,
-.site-nav a[aria-current="page"] {
+.site-nav a[aria-current="page"],
+.nav-menu > summary:hover,
+.nav-menu[open] > summary,
+.nav-menu[data-active="true"] > summary {
   color: #fff;
   border-color: #a78bc5;
+  background: #704a9238;
+}
+
+.nav-menu {
+  position: relative;
+}
+
+.nav-menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: grid;
+  gap: 4px;
+  min-width: 170px;
+  padding: 6px;
+  border: 1px solid var(--tb-border);
+  border-radius: 10px;
+  background: var(--tb-elevated);
+  box-shadow: 0 14px 34px #0008;
+}
+
+.nav-menu-panel a {
+  display: block;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #e7def1;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.nav-menu-panel a:hover,
+.nav-menu-panel a[aria-current="page"] {
+  color: #fff;
   background: #704a9238;
 }
 
@@ -1258,10 +1303,16 @@ body:not(.shop-page) .channel-unread {
 
   .site-nav {
     width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow: visible;
     padding-bottom: 2px;
-    -webkit-overflow-scrolling: touch;
+  }
+
+  .nav-menu-panel {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    box-shadow: none;
   }
 }
 

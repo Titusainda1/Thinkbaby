@@ -2556,5 +2556,26 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertEqual([message["content"] for message in new_messages], ["two"])
 
 
+    def test_owner_with_stale_ban_record_can_still_send_messages(self):
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET banned_at = '2026-01-01T00:00:00+00:00' WHERE id = ?",
+                (self.owner_id,),
+            )
+            database.commit()
+        response = self.client.post(
+            "/api/messages",
+            json={"content": "owner is fine", "channel": "general"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(response.status_code, 201)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT banned_at FROM users WHERE id = ?", (self.owner_id,)
+            ).fetchone()
+        self.assertIsNone(row["banned_at"])
+
+
 if __name__ == "__main__":
     unittest.main()
