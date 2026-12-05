@@ -1700,7 +1700,7 @@
         if (hasBanner) row.classList.add(`chat-banner-${member.chat_banner}`);
         if (hasBanner) {
           const banner = document.createElement("span");
-          banner.className = `presence-banner profile-banner chat-banner-${member.chat_banner}`;
+          banner.className = `presence-banner chat-banner-${member.chat_banner}`;
           banner.dataset.banner = member.chat_banner;
           banner.setAttribute("aria-hidden", "true");
           if (member.chat_banner.startsWith("flag-")) {
