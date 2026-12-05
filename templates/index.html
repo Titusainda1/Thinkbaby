@@ -1697,7 +1697,6 @@
         row.className = `presence-row ${member.online ? "online" : "offline"}`;
         row.href = `/members/${encodeURIComponent(member.username)}`;
         const hasBanner = chatBannerStyles.includes(member.chat_banner);
-        if (hasBanner) row.classList.add(`chat-banner-${member.chat_banner}`);
         if (hasBanner) {
           const banner = document.createElement("span");
           banner.className = `presence-banner chat-banner-${member.chat_banner}`;
