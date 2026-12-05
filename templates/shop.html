@@ -184,7 +184,7 @@
         {% if item['item_type'] in ('background', 'name_gradient', 'chat_banner') %}
         <div class="item-preview live-nameplate-preview{% if item['item_type'] == 'background' and item['style_key'] in profile_background_styles %} profile-background-{{ item['style_key'] }}{% endif %}">
           {% if item['item_type'] == 'chat_banner' and item['style_key'] in chat_banner_styles %}
-          <span class="shop-banner-art profile-banner chat-banner-{{ item['style_key'] }}" data-banner="{{ item['style_key'] }}" aria-hidden="true">
+          <span class="shop-banner-art chat-banner-{{ item['style_key'] }}" data-banner="{{ item['style_key'] }}" aria-hidden="true">
             {% if item['style_key'].startswith('flag-') %}<iconify-icon icon="circle-flags:{{ item['style_key'][5:] }}" aria-hidden="true"></iconify-icon>{% endif %}
           </span>
           {% endif %}
@@ -405,9 +405,7 @@
     });
   </script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin="anonymous"></script>
-  <script defer src="{{ url_for('static', filename='chat-banner-scenes.js') }}"></script>
-  <script defer src="{{ url_for('static', filename='weather-banners.js') }}"></script>
-  <script defer src="{{ url_for('static', filename='profile-banner.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='banner-animation.js') }}"></script>
   <footer style="padding:18px;text-align:center;font-size:12px"><a href="{{ url_for('licenses') }}">Licenses, warranty, and source code</a></footer>
 </body>
 </html>

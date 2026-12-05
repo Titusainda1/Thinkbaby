@@ -358,41 +358,79 @@ CHAT_BANNER_ITEMS = {
     )
     for code in CHAT_BANNER_FLAG_CODES
 }
-CHAT_BANNER_ITEMS.update({
-    "christmas-presents": ("Christmas Presents", "🎁"),
-    "christmas-tree": ("Christmas Tree", "🎄"),
-    "banner-bikini-bubbles": ("Bikini Bottom Bubbles", ""),
-    "banner-jellyfish-fields": ("Jellyfish Fields", ""),
-    "banner-pineapple-gold": ("Golden Pineapple", ""),
-    "banner-mountain-town": ("Quiet Mountain Town", ""),
-    "banner-bus-stop": ("Winter Bus Stop", ""),
-    "banner-orange-parka": ("Frosty Orange Parka", ""),
-    "banner-christmas-aurora": ("North Pole Aurora", ""),
-    "banner-festive-lights": ("Twinkling Holiday Lights", ""),
-    "banner-candy-cane": ("Peppermint Shimmer", ""),
-    "banner-snow-day-cutouts": ("Snow Day Cutouts", ""),
-    "banner-winter-bus-stop-friends": ("Winter Bus Stop Friends", ""),
-    "banner-woodland-critter-christmas": ("Woodland Critter Christmas", ""),
-    "banner-holiday-toy-train": ("Holiday Toy Train", ""),
-    "banner-pastel-sky-parade": ("Pastel Sky Parade", ""),
-    "banner-category-5-hurricane": ("Category 5 Hurricane", ""),
-    "banner-supercell-thunderstorm": ("Supercell Thunderstorm", ""),
-    "banner-blizzard-whiteout": ("Blizzard Whiteout", ""),
-    "banner-golden-hour-sunshine": ("Golden Hour Sunshine", ""),
-    "banner-midnight-drizzle": ("Midnight Drizzle", ""),
-})
-CHAT_BANNER_COSTS = {
-    "banner-category-5-hurricane": 5000,
-    "banner-supercell-thunderstorm": 4500,
-    "banner-blizzard-whiteout": 3500,
-    "banner-golden-hour-sunshine": 2800,
-    "banner-midnight-drizzle": 2000,
-    "banner-snow-day-cutouts": 2500,
-    "banner-winter-bus-stop-friends": 3500,
-    "banner-woodland-critter-christmas": 4000,
-    "banner-holiday-toy-train": 4500,
-    "banner-pastel-sky-parade": 5000,
+CHAT_BANNER_CATEGORIES = {
+    "spongebob": (
+        "sb-bikini-bottom-sunbeams",
+        "sb-jellyfish-fields",
+        "sb-goo-lagoon-sunset",
+        "sb-krusty-krab-warmth",
+        "sb-rock-bottom-abyss",
+    ),
+    "south-park": (
+        "sp-quiet-mountain-town",
+        "sp-bus-stop-blizzard",
+        "sp-starks-pond-night",
+        "sp-town-autumn-dusk",
+        "sp-cozy-cabin-hearth",
+    ),
+    "weather": (
+        "weather-thunderstorm-lightning",
+        "weather-golden-hour-sunshower",
+        "weather-heavy-alpine-blizzard",
+        "weather-aurora-borealis-night",
+        "weather-misty-rainy-neon-city",
+    ),
 }
+
+CHAT_BANNER_ITEMS = {}
+for _code in CHAT_BANNER_FLAG_CODES:
+    CHAT_BANNER_ITEMS[f"flag-{_code.lower()}"] = (
+        f"{_code} Flag",
+        country_flag_emoji(_code),
+    )
+
+CHAT_BANNER_ITEMS.update({
+    # SpongeBob themes
+    "sb-bikini-bottom-sunbeams": ("Bikini Bottom Sunbeams", "🫧"),
+    "sb-jellyfish-fields": ("Jellyfish Fields", "🪼"),
+    "sb-goo-lagoon-sunset": ("Goo Lagoon Sunset", "🌅"),
+    "sb-krusty-krab-warmth": ("Krusty Krab Warmth", "🦀"),
+    "sb-rock-bottom-abyss": ("Rock Bottom Abyss", "🌑"),
+    # South Park themes
+    "sp-quiet-mountain-town": ("Quiet Mountain Town", "🏔️"),
+    "sp-bus-stop-blizzard": ("Bus Stop Blizzard", "🚌"),
+    "sp-starks-pond-night": ("Stark's Pond Night", "🌙"),
+    "sp-town-autumn-dusk": ("Town Autumn Dusk", "🍂"),
+    "sp-cozy-cabin-hearth": ("Cozy Cabin Hearth", "🔥"),
+    # Realistic Weather themes
+    "weather-thunderstorm-lightning": ("Thunderstorm & Lightning", "⛈️"),
+    "weather-golden-hour-sunshower": ("Golden Hour Sunshower", "🌦️"),
+    "weather-heavy-alpine-blizzard": ("Heavy Alpine Blizzard", "❄️"),
+    "weather-aurora-borealis-night": ("Aurora Borealis Night", "🌌"),
+    "weather-misty-rainy-neon-city": ("Misty Rainy Neon City", "🌃"),
+})
+
+CHAT_BANNER_COSTS = {
+    # SpongeBob (premium)
+    "sb-bikini-bottom-sunbeams": 2500,
+    "sb-jellyfish-fields": 2800,
+    "sb-goo-lagoon-sunset": 3000,
+    "sb-krusty-krab-warmth": 3200,
+    "sb-rock-bottom-abyss": 3500,
+    # South Park (premium)
+    "sp-quiet-mountain-town": 2500,
+    "sp-bus-stop-blizzard": 2800,
+    "sp-starks-pond-night": 3000,
+    "sp-town-autumn-dusk": 3200,
+    "sp-cozy-cabin-hearth": 3500,
+    # Realistic Weather (premium)
+    "weather-thunderstorm-lightning": 4000,
+    "weather-golden-hour-sunshower": 4000,
+    "weather-heavy-alpine-blizzard": 4200,
+    "weather-aurora-borealis-night": 4500,
+    "weather-misty-rainy-neon-city": 4500,
+}
+
 CHAT_BANNER_STYLES = frozenset(CHAT_BANNER_ITEMS)
 PROFILE_FONT_STYLES = {
     "bubble": '"Comic Sans MS", "Trebuchet MS", sans-serif',
@@ -2231,6 +2269,7 @@ def index():
             key: value[1] for key, value in CHAT_BANNER_ITEMS.items()
         },
         chat_banner_styles=sorted(CHAT_BANNER_STYLES),
+        chat_banner_categories=CHAT_BANNER_CATEGORIES,
         audio_consent_stored=bool(g.user["audio_consent_at"]),
         channels=text_channels,
         dm_channels=dm_channels,
@@ -2356,6 +2395,7 @@ def shop():
             key: value[1] for key, value in CHAT_BANNER_ITEMS.items()
         },
         chat_banner_styles=sorted(CHAT_BANNER_STYLES),
+        chat_banner_categories=CHAT_BANNER_CATEGORIES,
     )
 
 
@@ -3464,7 +3504,7 @@ def profile():
             flash("Your profile has been updated.", "success")
             return redirect(url_for("profile"))
     profile_user = get_db().execute(
-        "SELECT id, username, role, bio, avatar_filename, banner_filename, "
+        "SELECT id, username, role, bio, avatar_filename, banner_filename, chat_banner, "
         "custom_tag, custom_tag_color, profile_background, name_gradient, "
         "profile_font, profile_song, join_message, is_premium, created_at "
         "FROM users WHERE id = ?",
@@ -3483,6 +3523,7 @@ def profile():
         christmas_tag_names=CHRISTMAS_TAG_NAMES,
         profile_font_styles=PROFILE_FONT_STYLES,
         is_premium=bool(g.user["is_premium"]),
+        chat_banner_styles=sorted(CHAT_BANNER_STYLES),
     )
 
 

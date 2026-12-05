@@ -160,131 +160,150 @@ th {
   margin-right: 12px;
 }
 
+/* ============================================================
+   Animated chat banners — base container
+   Every banner sits behind user card content:
+     position: absolute; inset: 0; z-index: 0; overflow: hidden
+   Foreground content (avatar, name, status dot) uses z-index: 2
+   ============================================================ */
+.presence-banner,
+.shop-banner-art {
+  background-color: var(--tb-surface);
+  background-image:
+    linear-gradient(90deg, rgba(11, 13, 20, 0.88) 0%, rgba(11, 13, 20, 0.45) 65%, rgba(11, 13, 20, 0.25) 100%),
+    var(--chat-banner-bg, linear-gradient(120deg, #25304a, #283c3b));
+  background-position: center, center;
+  background-size: cover, cover;
+  background-repeat: no-repeat;
+  position: relative;
+  overflow: hidden;
+}
+
+.presence-banner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.presence-banner iconify-icon {
+  width: 34px;
+  height: 34px;
+  margin-right: 12px;
+  position: relative;
+  z-index: 2;
+}
+
 .chat-banner-flag {
   --chat-banner-bg: linear-gradient(120deg, #182f4a, #26352d);
 }
 
-.chat-banner-christmas-presents {
-  --chat-banner-bg: url("/static/banners/christmas-presents.svg");
-}
+/* ============================================================
+   SpongeBob themes
+   ============================================================ */
 
-.chat-banner-christmas-tree {
-  --chat-banner-bg: url("/static/banners/christmas-tree.svg");
-}
-
-.presence-banner.chat-banner-christmas-presents,
-.presence-banner.chat-banner-christmas-tree {
-  font-size: 0;
-}
-
-.chat-banner-banner-bikini-bubbles {
+.chat-banner-sb-bikini-bottom-sunbeams {
   --chat-banner-bg:
-    radial-gradient(circle at 18% 82%, #d7ffff92 0 4px, transparent 5px),
-    radial-gradient(circle at 71% 112%, #c4fbff70 0 8px, transparent 9px),
-    url("/static/banners/bikini-bubbles.svg");
-  background-size: cover, 100px 110px, 150px 160px, cover;
+    linear-gradient(180deg, #0b1d33 0%, #1a2e4a 40%, #2d5a8a 100%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 4px, transparent 4px, transparent 8px);
+  background-size: cover, 100% 100%;
 }
 
-.chat-banner-banner-jellyfish-fields {
+.chat-banner-sb-jellyfish-fields {
   --chat-banner-bg:
-    radial-gradient(ellipse at 73% 36%, #ff9be944 0 9%, transparent 36%),
-    radial-gradient(ellipse at 89% 73%, #dc8aff4d 0 7%, transparent 34%),
-    url("/static/banners/jellyfish-fields.svg");
-  background-size: cover, 160px 150px, 190px 170px, cover;
+    linear-gradient(180deg, #87ceeb 0%, #e0f7fa 60%, #ffffff 100%),
+    radial-gradient(circle at 80% 20%, #ffd54f 0 3px, transparent 4px),
+    radial-gradient(circle at 20% 80%, #4db6ac 0 3px, transparent 4px);
+  background-size: cover, 150px 150px, 150px 150px;
 }
 
-.chat-banner-banner-pineapple-gold {
+.chat-banner-sb-goo-lagoon-sunset {
   --chat-banner-bg:
-    linear-gradient(110deg, transparent 18%, #fff8c455 47%, transparent 69%),
-    url("/static/banners/golden-pineapple.svg");
-  background-size: cover, 200% 100%, cover;
+    linear-gradient(135deg, #ff6b6b 0%, #feca57 40%, #ff9ff3 70%, #54a0ff 100%);
 }
 
-.chat-banner-banner-mountain-town {
+.chat-banner-sb-krusty-krab-warmth {
   --chat-banner-bg:
-    radial-gradient(circle at 18% 4%, #effcffd9 0 1px, transparent 2px),
-    radial-gradient(circle at 74% 21%, #effcffb8 0 1px, transparent 2px),
-    url("/static/banners/quiet-mountain-town.svg");
-  background-size: cover, 53px 61px, 79px 71px, cover;
+    linear-gradient(180deg, #4a3728 0%, #8b5a2b 50%, #d2b48c 100%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.15) 0, rgba(0, 0, 0, 0.15) 2px, transparent 2px, transparent 6px);
+  background-size: cover, 100% 100%;
 }
 
-.chat-banner-banner-bus-stop {
+.chat-banner-sb-rock-bottom-abyss {
   --chat-banner-bg:
-    radial-gradient(circle at 13% 17%, #f4ffffd9 0 1px, transparent 2px),
-    radial-gradient(circle at 64% 32%, #f4ffffb8 0 1px, transparent 2px),
-    url("/static/banners/winter-bus-stop.svg");
-  background-size: cover, 43px 49px, 67px 57px, cover;
-}
+    linear-gradient(180deg, #02040a 0%, #0a192f 40%, #172a45 100%),
+    radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08) 0 15%, transparent 16%);
+  background-size: cover, cover;
 
-.chat-banner-banner-orange-parka {
-  --chat-banner-bg:
-    linear-gradient(112deg, transparent 20%, #fff0d66b 47%, transparent 68%),
-    url("/static/banners/orange-parka.svg");
-  background-size: cover, 210% 100%, cover;
-}
+/* ============================================================
+   South Park themes
+   ============================================================ */
 
-.chat-banner-banner-christmas-aurora {
+.chat-banner-sp-quiet-mountain-town {
   --chat-banner-bg:
-    radial-gradient(ellipse at 20% 5%, #34d39969 0 10%, transparent 43%),
-    radial-gradient(ellipse at 70% 0%, #22d3ee5e 0 8%, transparent 45%),
-    url("/static/banners/north-pole-aurora.svg");
-  background-size: cover, 160% 150%, 160% 150%, cover;
-}
-
-.chat-banner-banner-festive-lights {
-  --chat-banner-bg:
-    radial-gradient(circle at 18% 30%, #ff6a63 0 3px, transparent 6px),
-    radial-gradient(circle at 47% 65%, #ffe17c 0 3px, transparent 6px),
-    radial-gradient(circle at 78% 28%, #4fe9ee 0 3px, transparent 6px),
-    radial-gradient(circle at 90% 78%, #fb7bbb 0 3px, transparent 6px),
-    url("/static/banners/festive-lights.svg");
-  background-size: cover, 90px 70px, 110px 90px, 125px 85px, 100px 100px, cover;
-}
-
-.chat-banner-banner-candy-cane {
-  --chat-banner-bg:
-    repeating-linear-gradient(135deg, transparent 0 26px, #ef44442b 27px 34px, transparent 35px 52px),
-    url("/static/banners/peppermint-shimmer.svg");
-  background-size: cover, 200% 100%, cover;
-}
-
-.chat-banner-banner-snow-day-cutouts {
-  --chat-banner-bg:
-    radial-gradient(circle at 22% 24%, #ffffff 0 3px, transparent 4px),
-    radial-gradient(circle at 68% 40%, #ffffff 0 2px, transparent 3px),
-    linear-gradient(160deg, #bfe0ff, #f2f9ff),
-    url("/static/banners/snow-day-cutouts.svg");
-  background-size: cover, 90px 90px, cover, cover;
-}
-
-.chat-banner-banner-winter-bus-stop-friends {
-  --chat-banner-bg:
-    linear-gradient(180deg, transparent 55%, #11182766 56%),
-    url("/static/banners/winter-bus-stop-friends.svg");
+    linear-gradient(180deg, #87ceeb 0%, #e0f7fa 50%, #f0f0f0 100%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.3) 40%, transparent 100%);
   background-size: cover, cover;
 }
 
-.chat-banner-banner-woodland-critter-christmas {
+.chat-banner-sp-bus-stop-blizzard {
   --chat-banner-bg:
-    radial-gradient(ellipse at 50% 120%, #0b3d2e 0 40%, transparent 41%),
-    url("/static/banners/woodland-critter-christmas.svg");
+    linear-gradient(180deg, #1e293b 0%, #334155 50%, #64748b 100%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.15) 0 20%, transparent 21%);
   background-size: cover, cover;
 }
 
-.chat-banner-banner-holiday-toy-train {
+.chat-banner-sp-starks-pond-night {
   --chat-banner-bg:
-    linear-gradient(180deg, transparent 70%, #1f1530 71%),
-    url("/static/banners/holiday-toy-train.svg");
+    linear-gradient(180deg, #020617 0%, #0f172a 50%, #1e293b 100%);
+}
+
+.chat-banner-sp-town-autumn-dusk {
+  --chat-banner-bg:
+    linear-gradient(135deg, #f97316 0%, #ef4444 40%, #7f1d1d 70%, #451a03 100%);
+}
+
+.chat-banner-sp-cozy-cabin-hearth {
+  --chat-banner-bg:
+    linear-gradient(180deg, #4a2c1a 0%, #7c3f1e 50%, #a66a3a 100%),
+    repeating-conic-gradient(from 0deg, transparent 0 3deg, rgba(255, 140, 0, 0.08) 3deg 6deg);
+  background-size: cover, cover;
+
+/* ============================================================
+   Realistic Weather themes
+   ============================================================ */
+
+.chat-banner-weather-thunderstorm-lightning {
+  --chat-banner-bg:
+    linear-gradient(180deg, #0f172a 0%, #334155 50%, #1e293b 100%);
+}
+
+.chat-banner-weather-golden-hour-sunshower {
+  --chat-banner-bg:
+    linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #ef4444 70%, #1e293b 100%);
+}
+
+.chat-banner-weather-heavy-alpine-blizzard {
+  --chat-banner-bg:
+    linear-gradient(180deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%);
+}
+
+.chat-banner-weather-aurora-borealis-night {
+  --chat-banner-bg:
+    linear-gradient(180deg, #020617 0%, #0f172a 40%, #1e1b4b 100%),
+    radial-gradient(circle at 50% 50%, rgba(34, 197, 94, 0.06) 0 25%, transparent 26%);
   background-size: cover, cover;
 }
 
-.chat-banner-banner-pastel-sky-parade {
+.chat-banner-weather-misty-rainy-neon-city {
   --chat-banner-bg:
-    linear-gradient(160deg, #fbcfe8, #e9d5ff 55%, #bfdbfe),
-    url("/static/banners/pastel-sky-parade.svg");
+    linear-gradient(180deg, #0f172a 0%, #1e293b 50%, #0f172a 100%),
+    radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.08) 0 15%, transparent 16%);
   background-size: cover, cover;
-}
 
+/* ============================================================
+   Canvas scene placeholder — replaced by JS animation layer
+   ============================================================ */
 .chat-banner-scene-loaded {
   background-image: none;
 }
