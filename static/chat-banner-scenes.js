@@ -109,6 +109,7 @@
   });
 
   async function addScene(element, className, fileName) {
+    if (element.classList.contains("profile-banner")) return;
     if (instances.has(element) || failedScenes.has(element)) return;
     const markupPromise = sceneMarkup.get(fileName) || fetch(`/static/banners/${fileName}`, { cache: "no-store" })
       .then((response) => {

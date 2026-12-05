@@ -1700,7 +1700,8 @@
         if (hasBanner) row.classList.add(`chat-banner-${member.chat_banner}`);
         if (hasBanner) {
           const banner = document.createElement("span");
-          banner.className = `presence-banner chat-banner-${member.chat_banner}`;
+          banner.className = `presence-banner profile-banner chat-banner-${member.chat_banner}`;
+          banner.dataset.banner = member.chat_banner;
           banner.setAttribute("aria-hidden", "true");
           if (member.chat_banner.startsWith("flag-")) {
             const flag = document.createElement("iconify-icon");
@@ -1894,6 +1895,7 @@
   </script>
   <script defer src="{{ url_for('static', filename='chat-banner-scenes.js') }}"></script>
   <script defer src="{{ url_for('static', filename='weather-banners.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='profile-banner.js') }}"></script>
   <footer style="padding:18px;text-align:center;font-size:12px"><a href="{{ url_for('licenses') }}">Licenses, warranty, and source code</a></footer>
 </body>
 </html>

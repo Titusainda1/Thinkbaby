@@ -235,6 +235,7 @@ i
   }
 
   function addAtmosphere(element, type) {
+    if (element.classList.contains("profile-banner")) return;
     if (instanceByElement.has(element)) return;
 
     const clouds = document.createElement("span");
