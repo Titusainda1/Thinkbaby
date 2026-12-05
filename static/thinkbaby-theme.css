@@ -1353,6 +1353,52 @@ body:not(.shop-page) .channel-unread {
   }
 }
 
+/* ============================================================
+   Unified profile banner rendering
+   Used by: member list (.presence-row/.presence-banner),
+   profile page (.banner/.banner-img), and shop (.shop-banner-art).
+   Containers clip; media always fills edge-to-edge and crops.
+   ============================================================ */
+.presence-row,
+.shop-banner-art,
+.banner {
+  position: relative;
+  overflow: hidden;
+}
+
+.presence-row {
+  min-height: 52px;
+}
+
+.presence-banner,
+.banner > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.shop-banner-art {
+  max-width: none;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Keep foreground content above the banner in every view */
+.presence-row > :not(.presence-banner),
+.live-nameplate-preview > :not(.shop-banner-art) {
+  position: relative;
+  z-index: 1;
+}
+
 html {
   scrollbar-color: #8b5cf6 #0b1020;
   scrollbar-width: thin;
