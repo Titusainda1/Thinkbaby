@@ -367,6 +367,7 @@
       <div id="modal-owner-actions"></div>
       <button type="button" id="open-owner-reports">View reports</button>
       <div id="modal-owner-reports"></div>
+      <a class="bubble-button" href="{{ url_for('owner_appeals') }}" style="display:inline-block;margin-top:8px;text-decoration:none">Ban appeals</a>
       <strong>Create custom emoji</strong>
       <input class="staff-input" id="emoji-name" placeholder="Emoji name: party" maxlength="24">
       <input class="staff-input" id="emoji-file" type="file" accept="image/*">
@@ -611,6 +612,7 @@
     let replyToId = null;
     let loadingMessages = false;
     let lastMessagesSnapshot = null;
+    let lastMessageId = 0;
     let customEmojis = null;
     let hasLoadedMessages = false;
     const seenMessageIds = new Set();
@@ -1085,6 +1087,9 @@
         const snapshot = JSON.stringify(data.messages);
         if (snapshot === lastMessagesSnapshot) return;
         lastMessagesSnapshot = snapshot;
+        if (data.messages.length) {
+          lastMessageId = data.messages[data.messages.length - 1].id;
+        }
         feed.replaceChildren();
         if (data.messages.length === 0) {
           const welcome = document.createElement("div");
@@ -1120,6 +1125,19 @@
         chatError.textContent = error.message || "Chat connection interrupted. Retrying…";
       } finally {
         loadingMessages = false;
+      }
+    }
+
+    async function pollMessages() {
+      if (!experienceStarted || loadingMessages) return;
+      if (!lastMessageId) { await loadMessages(); return; }
+      try {
+        const response = await api(`/api/messages?channel=${encodeURIComponent(channelSlug)}&after=${lastMessageId}`);
+        if (!response.ok) throw new Error("Chat could not be refreshed.");
+        const data = await response.json();
+        if (data.messages && data.messages.length) await loadMessages();
+      } catch (error) {
+        chatError.textContent = error.message || "Chat connection interrupted. Retrying…";
       }
     }
 
@@ -1841,25 +1859,25 @@
     }
 
     window.setInterval(() => {
-      if (!document.hidden && experienceStarted) loadMessages();
-    }, 5000);
+      if (!document.hidden && experienceStarted) pollMessages();
+    }, 6000);
     window.setInterval(() => {
       if (!document.hidden && experienceStarted) {
         refreshUnreadChannels().catch((error) => {
           console.error(error.message || "Unread channel counts could not be refreshed.");
         });
       }
-    }, 5000);
+    }, 8000);
     window.setInterval(() => {
       if (!document.hidden && audioReady) {
         pollSoundboard().catch((error) => {
           chatError.textContent = error.message || "Soundboard could not be refreshed.";
         });
       }
-    }, 3000);
+    }, 4000);
     window.setInterval(() => {
       if (!document.hidden && experienceStarted) refreshPresence();
-    }, 10000);
+    }, 15000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && experienceStarted) {
         restoreRequiredAudio().then(() => {

@@ -2384,5 +2384,177 @@ class CommunityFeaturesTest(unittest.TestCase):
         self.assertIn("style_key", shop_columns)
 
 
+    def test_profile_banner_upload_persists_and_falls_back(self):
+        member = self.create_member_client()
+        buffer = io.BytesIO()
+        Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, "PNG")
+        buffer.seek(0)
+        response = member.post(
+            "/profile",
+            data={
+                "csrf_token": "member-csrf-token",
+                "bio": "",
+                "profile_font": "modern",
+                "banner": (buffer, "banner.png"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        with thinkbaby.app.app_context():
+            row = thinkbaby.get_db().execute(
+                "SELECT banner_filename FROM users WHERE id = ?", (self.member_id,)
+            ).fetchone()
+        self.assertTrue(row["banner_filename"])
+        served = member.get(f"/uploads/{row['banner_filename']}")
+        self.assertEqual(served.status_code, 200)
+
+        bad = io.BytesIO(b"not an image")
+        rejected = member.post(
+            "/profile",
+            data={
+                "csrf_token": "member-csrf-token",
+                "bio": "",
+                "profile_font": "modern",
+                "banner": (bad, "banner.png"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertIn(b"Images must be PNG", rejected.data)
+
+        missing = member.get("/uploads/missing.png")
+        self.assertEqual(missing.status_code, 302)
+        self.assertTrue(missing.headers["Location"].endswith("thinkbaby.png"))
+        self.assertIn("banner-img", member.get("/profile").get_data(as_text=True))
+
+    def test_temporary_ban_is_enforced_and_expires(self):
+        from datetime import datetime, timedelta, timezone
+
+        result = self.client.post(
+            "/api/commands",
+            json={"command": "/ban MemberOne 1h Spamming"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(result.status_code, 200)
+        member = self.create_member_client()
+        self.assertEqual(member.get("/").status_code, 302)
+        self.assertEqual(member.get("/").headers["Location"], "/banned")
+        body = member.get("/banned").get_data(as_text=True)
+        self.assertIn("THINKBABY account suspended", body)
+        self.assertIn("Spamming", body)
+        self.assertIn("Temporary", body)
+        self.assertEqual(member.get("/api/messages").status_code, 403)
+
+        with thinkbaby.app.app_context():
+            database = thinkbaby.get_db()
+            database.execute(
+                "UPDATE users SET ban_expires_at = ? WHERE id = ?",
+                (
+                    (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(
+                        timespec="seconds"
+                    ),
+                    self.member_id,
+                ),
+            )
+            database.commit()
+        self.assertEqual(self.create_member_client().get("/").status_code, 200)
+
+    def test_permanent_ban_and_unban(self):
+        self.client.post(
+            "/api/commands",
+            json={"command": "/ban MemberOne perm Bad actor"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        member = self.create_member_client()
+        self.assertIn("Permanent", member.get("/banned").get_data(as_text=True))
+        result = self.client.post(
+            "/api/commands",
+            json={"command": "/unban MemberOne"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.create_member_client().get("/").status_code, 200)
+
+    def test_ban_requires_a_reason(self):
+        result = self.client.post(
+            "/api/commands",
+            json={"command": "/ban MemberOne"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(result.status_code, 400)
+
+    def test_appeal_flow_and_owner_only_permissions(self):
+        self.client.post(
+            "/api/commands",
+            json={"command": "/ban MemberOne 1d Spam"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        member = self.create_member_client()
+        submitted = member.post(
+            "/api/appeals",
+            json={"appeal": "Please reconsider, I was hacked."},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(submitted.status_code, 200)
+        duplicate = member.post(
+            "/api/appeals",
+            json={"appeal": "This is a duplicate appeal text."},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(duplicate.status_code, 409)
+
+        self.assertEqual(self.client.get("/owner/appeals").status_code, 200)
+        self.assertEqual(member.get("/owner/appeals").status_code, 302)
+        with thinkbaby.app.app_context():
+            appeal_id = thinkbaby.get_db().execute(
+                "SELECT id FROM ban_appeals WHERE user_id = ?", (self.member_id,)
+            ).fetchone()["id"]
+        forbidden = member.post(
+            f"/api/owner/appeals/{appeal_id}/resolve",
+            json={"decision": "approved"},
+            headers={"X-CSRF-Token": "member-csrf-token"},
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        approved = self.client.post(
+            f"/api/owner/appeals/{appeal_id}/resolve",
+            json={"decision": "approved", "note": "verified"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(self.create_member_client().get("/").status_code, 200)
+        again = self.client.post(
+            f"/api/owner/appeals/{appeal_id}/resolve",
+            json={"decision": "rejected"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        self.assertEqual(again.status_code, 409)
+
+    def test_incremental_messages_after_param(self):
+        self.client.post(
+            "/api/messages",
+            json={"content": "one", "channel": "general"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        data = self.client.get("/api/messages?channel=general").get_json()
+        last_id = data["messages"][-1]["id"]
+        self.assertEqual(
+            self.client.get(
+                f"/api/messages?channel=general&after={last_id}"
+            ).get_json()["messages"],
+            [],
+        )
+        self.client.post(
+            "/api/messages",
+            json={"content": "two", "channel": "general"},
+            headers={"X-CSRF-Token": "test-csrf-token"},
+        )
+        new_messages = self.client.get(
+            f"/api/messages?channel=general&after={last_id}"
+        ).get_json()["messages"]
+        self.assertEqual([message["content"] for message in new_messages], ["two"])
+
+
 if __name__ == "__main__":
     unittest.main()

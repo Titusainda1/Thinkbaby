@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='thinkbaby.png') }}">
+  <title>Account suspended · thinkbaby</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f0f0ee; background: #0B0D14; --panel:#121520; --raised:#1A1E2E; --line:rgba(255,255,255,.08); --accent:linear-gradient(135deg,#6366F1,#8B5CF6); }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0%, #3a1d2a 0, transparent 34rem), #0B0D14; }
+    a { color: #e6e6e6; }
+    .wrap { width: min(640px, calc(100% - 28px)); margin: 40px auto; }
+    .card { border: 1px solid var(--line); border-radius: 16px; padding: 26px; background: var(--panel); box-shadow: 0 24px 70px #0007; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; text-decoration: none; margin-bottom: 18px; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    h1 { margin: 0 0 6px; font-size: clamp(24px, 5vw, 34px); letter-spacing: -.03em; }
+    .badge { display: inline-block; border: 1px solid #ef4444; border-radius: 999px; padding: 4px 11px; color: #fecaca; background: #7f1d1d33; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+    .row { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding: 11px 0; font-size: 13px; }
+    .row span { color: #9BA3B4; }
+    .row strong { color: #f0f0ee; text-align: right; overflow-wrap: anywhere; }
+    .reason { margin: 16px 0; border: 1px solid var(--line); border-radius: 12px; padding: 14px; color: #e7dcf3; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .countdown { color: #fca5a5; font-weight: 700; }
+    form { margin-top: 18px; display: grid; gap: 10px; }
+    label { color: #d4d4d4; font-size: 12px; font-weight: 700; }
+    textarea { width: 100%; min-height: 120px; resize: vertical; border: 1px solid #494949; border-radius: 10px; padding: 12px; color: #f1f1f1; background: #101010; font: inherit; font-size: 13px; line-height: 1.5; }
+    button { border: 0; border-radius: 9px; padding: 11px 16px; color: #fff; background: var(--accent); font: inherit; font-weight: 800; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .notice { border-radius: 8px; padding: 11px 13px; font-size: 12px; }
+    .notice.success { color: #d1fae5; background: #065f4633; }
+    .notice.error { color: #fecaca; background: #7f1d1d33; }
+    .muted { color: #9BA3B4; font-size: 12px; line-height: 1.55; }
+    footer { margin-top: 22px; color: #9BA3B4; text-align: center; font-size: 12px; }
+    @media (max-width: 520px) { .card { padding: 19px; } }
+  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
+</head>
+<body>
+  <main class="wrap">
+    <section class="card" aria-label="Account suspension">
+      <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
+      <span class="badge">Account suspended</span>
+      <h1>THINKBABY account suspended</h1>
+      <p class="muted">Your access to Thinkbaby has been restricted. Review the details below and submit an appeal if you believe this was a mistake.</p>
+
+      <div class="row"><span>Type</span><strong>{{ 'Permanent' if permanent else 'Temporary' }}</strong></div>
+      <div class="row"><span>Issued</span><strong>{{ issued_at or 'Unknown' }}</strong></div>
+      {% if issuer %}<div class="row"><span>Issued by</span><strong>{{ issuer['username'] }}</strong></div>{% endif %}
+      {% if not permanent and expires_at %}
+      <div class="row"><span>Expires</span><strong>{{ expires_at }}</strong></div>
+      <div class="row"><span>Time remaining</span><strong class="countdown" id="countdown" data-expires="{{ expires_at }}">Calculating…</strong></div>
+      {% endif %}
+
+      <div class="reason"><strong>Reason:</strong> {{ reason or 'No reason provided.' }}</div>
+
+      {% if appeal and appeal['status'] == 'pending' %}
+      <div class="notice success">Your appeal is pending owner review. You will regain access if it is approved.</div>
+      {% elif appeal and appeal['status'] == 'rejected' %}
+      <div class="notice error">Your previous appeal was rejected. {{ appeal['decision_note'] }}</div>
+      {% elif appeal and appeal['status'] == 'approved' %}
+      <div class="notice success">Your appeal was approved. Your ban has been lifted.</div>
+      {% else %}
+      <form id="appeal-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="appeal">Appeal to the owner</label>
+        <textarea id="appeal" name="appeal" minlength="10" maxlength="1000" required placeholder="Explain why you believe the ban should be reconsidered…"></textarea>
+        <button type="submit" id="appeal-submit">Submit appeal</button>
+        <div class="notice" id="appeal-status" role="status" aria-live="polite" hidden></div>
+      </form>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('logout') }}" style="margin-top:14px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Sign out</button>
+      </form>
+    </section>
+    <footer>Thinkbaby is free software under AGPL-3.0-only. <a href="{{ url_for('licenses') }}">Licenses</a></footer>
+  </main>
+  <script>
+    (function () {
+      const countdown = document.getElementById("countdown");
+      if (countdown) {
+        const expires = Date.parse(countdown.dataset.expires);
+        const tick = () => {
+          if (!Number.isFinite(expires)) { countdown.textContent = "Unknown"; return; }
+          const remaining = expires - Date.now();
+          if (remaining <= 0) { countdown.textContent = "Expired — access will restore shortly."; return; }
+          const days = Math.floor(remaining / 86400000);
+          const hours = Math.floor((remaining % 86400000) / 3600000);
+          const minutes = Math.floor((remaining % 3600000) / 60000);
+          const seconds = Math.floor((remaining % 60000) / 1000);
+          countdown.textContent = `${days}d ${hours}h ${minutes}m ${seconds}s`;
+        };
+        tick();
+        setInterval(tick, 1000);
+      }
+      const form = document.getElementById("appeal-form");
+      if (form) {
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const status = document.getElementById("appeal-status");
+          const submit = document.getElementById("appeal-submit");
+          const text = document.getElementById("appeal").value.trim();
+          if (text.length < 10 || text.length > 1000) {
+            status.className = "notice error";
+            status.textContent = "Appeals must be between 10 and 1000 characters.";
+            status.hidden = false;
+            return;
+          }
+          submit.disabled = true;
+          try {
+            const response = await fetch("/api/appeals", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content },
+              body: JSON.stringify({ appeal: text })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Appeal could not be submitted.");
+            status.className = "notice success";
+            status.textContent = data.result || "Your appeal has been submitted.";
+            status.hidden = false;
+            form.reset();
+          } catch (error) {
+            status.className = "notice error";
+            status.textContent = error.message || "Appeal could not be submitted.";
+            status.hidden = false;
+          } finally {
+            submit.disabled = false;
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

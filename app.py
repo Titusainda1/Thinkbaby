@@ -820,6 +820,21 @@ def init_db():
             attempts INTEGER NOT NULL,
             window_started REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS ban_appeals (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            ban_issued_at TEXT,
+            ban_reason TEXT NOT NULL DEFAULT '',
+            appeal TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'rejected')),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            reviewed_by INTEGER REFERENCES users(id),
+            reviewed_at TEXT,
+            decision_note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ban_appeals_pending_user_idx
+            ON ban_appeals(user_id) WHERE status = 'pending';
         CREATE INDEX IF NOT EXISTS messages_created_idx ON messages(id);
         """
     )
@@ -889,6 +904,15 @@ def init_db():
             if column in {"chess_elo", "checkers_elo"}:
                 default = " INTEGER NOT NULL DEFAULT 500"
             database.execute(f"ALTER TABLE users ADD COLUMN {column}{default}")
+
+    for column, definition in (
+        ("ban_reason", " TEXT NOT NULL DEFAULT ''"),
+        ("ban_issued_by", " INTEGER"),
+        ("ban_expires_at", " TEXT"),
+        ("ban_permanent", " INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if column not in user_columns:
+            database.execute(f"ALTER TABLE users ADD COLUMN {column}{definition}")
 
     shop_columns = {
         row["name"] for row in database.execute("PRAGMA table_info(shop_items)")
@@ -1450,25 +1474,18 @@ def load_user_and_check_csrf():
         now = datetime.now(timezone.utc)
         now_text = now.isoformat(timespec="seconds")
         online_cutoff = (now - timedelta(minutes=2)).isoformat(timespec="seconds")
-        database.execute("BEGIN IMMEDIATE")
-        became_online = database.execute(
-            """
-            UPDATE users SET last_seen_at = ?
-            WHERE id = ?
-              AND (last_seen_at IS NULL OR julianday(last_seen_at) < julianday(?))
-            """,
-            (now_text, g.user["id"], online_cutoff),
-        ).rowcount == 1
-        if not became_online:
+        last_seen = g.user["last_seen_at"]
+        became_online = last_seen is None or last_seen < online_cutoff
+        last_seen_dt = _parse_dt(last_seen)
+        stale = last_seen_dt is None or (now - last_seen_dt) > timedelta(seconds=30)
+        if became_online or stale:
             database.execute(
                 "UPDATE users SET last_seen_at = ? WHERE id = ?",
                 (now_text, g.user["id"]),
             )
+            database.commit()
         if g.user["role"] == "Owner":
             grant_owner_entitlements(database, g.user["id"])
-            g.user = database.execute(
-                "SELECT * FROM users WHERE id = ?", (g.user["id"],)
-            ).fetchone()
         if became_online:
             joiner = database.execute(
                 "SELECT id, is_premium, join_message FROM users WHERE id = ?",
@@ -1491,7 +1508,13 @@ def load_user_and_check_csrf():
                         "VALUES (?, ?, ?)",
                         (joiner["id"], general["id"], f"👋 {join_message[:160]}"),
                     )
+                    database.commit()
         database.commit()
+        g.user = database.execute(
+            "SELECT * FROM users WHERE id = ?", (g.user["id"],)
+        ).fetchone()
+
+    if g.user is not None and clear_expired_ban(database, g.user):
         g.user = database.execute(
             "SELECT * FROM users WHERE id = ?", (g.user["id"],)
         ).fetchone()
@@ -1553,6 +1576,53 @@ def add_security_headers(response):
     return response
 
 
+def ban_is_active(user):
+    if user is None or user["banned_at"] is None:
+        return False
+    if user["ban_permanent"]:
+        return True
+    expires_at = user["ban_expires_at"]
+    if not expires_at:
+        return True
+    try:
+        return datetime.fromisoformat(expires_at) > datetime.now(timezone.utc)
+    except (ValueError, TypeError):
+        return True
+
+
+def clear_expired_ban(database, user):
+    if user is None or user["banned_at"] is None:
+        return False
+    if user["ban_permanent"] or not user["ban_expires_at"]:
+        return False
+    try:
+        expired = datetime.fromisoformat(user["ban_expires_at"]) <= datetime.now(
+            timezone.utc
+        )
+    except (ValueError, TypeError):
+        return False
+    if not expired:
+        return False
+    database.execute(
+        "UPDATE users SET banned_at = NULL, ban_reason = '', ban_issued_by = NULL, "
+        "ban_expires_at = NULL, ban_permanent = 0 WHERE id = ?",
+        (user["id"],),
+    )
+    database.commit()
+    app.logger.info("Ban expired for user id %s", user["id"])
+    return True
+
+
+def _parse_dt(value):
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
@@ -1560,6 +1630,18 @@ def login_required(view):
             if request.path.startswith("/api/"):
                 return jsonify(error="Please sign in first."), 401
             return redirect(url_for("login"))
+        if ban_is_active(g.user):
+            allowed = {"banned", "submit_appeal", "logout", "uploaded_file", "health"}
+            if request.endpoint in allowed or (
+                request.endpoint is not None and request.endpoint.startswith("static")
+            ):
+                return view(*args, **kwargs)
+            if request.path.startswith("/api/"):
+                return (
+                    jsonify(error="Your account is suspended.", code="banned"),
+                    403,
+                )
+            return redirect(url_for("banned"))
         return view(*args, **kwargs)
 
     return wrapped
@@ -2168,7 +2250,16 @@ def health():
 @app.get("/uploads/<path:filename>")
 @login_required
 def uploaded_file(filename):
-    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+    safe_name = secure_filename(filename)
+    if not safe_name or not os.path.isfile(
+        os.path.join(app.config["UPLOAD_FOLDER"], safe_name)
+    ):
+        return redirect(url_for("static", filename="thinkbaby.png"))
+    response = send_from_directory(
+        app.config["UPLOAD_FOLDER"], safe_name, conditional=True
+    )
+    response.headers["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 def save_profile_image(upload, prefix):
@@ -2183,6 +2274,12 @@ def save_profile_image(upload, prefix):
     upload.stream.seek(0)
     if size > 5 * 1024 * 1024:
         return "large"
+    try:
+        with Image.open(upload.stream) as probe:
+            probe.verify()
+    except (UnidentifiedImageError, OSError, ValueError):
+        return "invalid"
+    upload.stream.seek(0)
     stored_name = f"{prefix}-{uuid.uuid4().hex}.{extension}"
     upload.save(os.path.join(app.config["UPLOAD_FOLDER"], stored_name))
     return stored_name
@@ -3451,14 +3548,14 @@ def login():
                 (username,),
             ).fetchone()
             password_hash = user["password_hash"] if user else DUMMY_PASSWORD_HASH
-            if user is not None and user["banned_at"] is not None:
-                error = "This account has been banned."
-            elif user is not None and check_password_hash(password_hash, password):
+            if user is not None and check_password_hash(password_hash, password):
                 database.execute("DELETE FROM login_attempts WHERE ip_address = ?", (ip_address,))
                 database.commit()
                 session.clear()
                 session["user_id"] = user["id"]
                 session.permanent = True
+                if ban_is_active(user):
+                    return redirect(url_for("banned"))
                 return redirect(url_for("index"))
 
             if attempt is None or now - attempt["window_started"] >= LOGIN_WINDOW_SECONDS:
@@ -3576,6 +3673,135 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.get("/banned")
+@login_required
+def banned():
+    database = get_db()
+    if clear_expired_ban(database, g.user):
+        g.user = database.execute(
+            "SELECT * FROM users WHERE id = ?", (g.user["id"],)
+        ).fetchone()
+    if not ban_is_active(g.user):
+        return redirect(url_for("index"))
+    issuer = None
+    if g.user["ban_issued_by"]:
+        issuer = database.execute(
+            "SELECT username FROM users WHERE id = ?", (g.user["ban_issued_by"],)
+        ).fetchone()
+    appeal = database.execute(
+        "SELECT * FROM ban_appeals WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+        (g.user["id"],),
+    ).fetchone()
+    return render_template(
+        "banned.html",
+        user=g.user,
+        issuer=issuer,
+        appeal=appeal,
+        permanent=bool(g.user["ban_permanent"]),
+        expires_at=g.user["ban_expires_at"],
+        issued_at=g.user["banned_at"],
+        reason=g.user["ban_reason"],
+    )
+
+
+@app.post("/api/appeals")
+@login_required
+def submit_appeal():
+    if not ban_is_active(g.user):
+        return jsonify(error="You are not banned."), 400
+    data = request.get_json(silent=True) or {}
+    text = (data.get("appeal") or "").strip() if isinstance(data, dict) else ""
+    if not 10 <= len(text) <= 1000:
+        return jsonify(error="Appeals must be between 10 and 1000 characters."), 400
+    database = get_db()
+    existing = database.execute(
+        "SELECT 1 FROM ban_appeals WHERE user_id = ? AND status = 'pending'",
+        (g.user["id"],),
+    ).fetchone()
+    if existing is not None:
+        return jsonify(error="You already have a pending appeal."), 409
+    try:
+        database.execute(
+            "INSERT INTO ban_appeals (user_id, ban_issued_at, ban_reason, appeal) "
+            "VALUES (?, ?, ?, ?)",
+            (g.user["id"], g.user["banned_at"], g.user["ban_reason"], text),
+        )
+        database.commit()
+    except sqlite3.IntegrityError:
+        database.rollback()
+        return jsonify(error="You already have a pending appeal."), 409
+    app.logger.info("Ban appeal submitted by user id %s", g.user["id"])
+    return jsonify(result="Your appeal has been submitted to the owner.")
+
+
+@app.get("/owner/appeals")
+@staff_required("Owner")
+def owner_appeals():
+    database = get_db()
+    appeals = database.execute(
+        """
+        SELECT ban_appeals.*, users.username, users.role, users.email,
+               users.created_at AS user_created, users.banned_at AS user_banned_at,
+               users.ban_permanent, users.ban_expires_at,
+               issuer.username AS issuer_username
+        FROM ban_appeals
+        JOIN users ON users.id = ban_appeals.user_id
+        LEFT JOIN users AS issuer ON issuer.id = users.ban_issued_by
+        ORDER BY CASE ban_appeals.status WHEN 'pending' THEN 0 ELSE 1 END,
+                 ban_appeals.id DESC
+        """
+    ).fetchall()
+    return render_template(
+        "owner_appeals.html", appeals=appeals, user=g.user, coins=g.user["coins"]
+    )
+
+
+@app.post("/api/owner/appeals/<int:appeal_id>/resolve")
+@staff_required("Owner")
+def resolve_appeal(appeal_id):
+    data = request.get_json(silent=True) or {}
+    decision = (data.get("decision") or "").strip().lower() if isinstance(data, dict) else ""
+    note = (data.get("note") or "").strip()[:500] if isinstance(data, dict) else ""
+    if decision not in {"approved", "rejected"}:
+        return jsonify(error="Choose approve or reject."), 400
+    database = get_db()
+    appeal = database.execute(
+        "SELECT * FROM ban_appeals WHERE id = ?", (appeal_id,)
+    ).fetchone()
+    if appeal is None:
+        return jsonify(error="Appeal not found."), 404
+    if appeal["status"] != "pending":
+        return jsonify(error="This appeal was already reviewed."), 409
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    database.execute(
+        "UPDATE ban_appeals SET status = ?, reviewed_by = ?, reviewed_at = ?, "
+        "decision_note = ? WHERE id = ?",
+        (decision, g.user["id"], now, note, appeal_id),
+    )
+    if decision == "approved":
+        database.execute(
+            "UPDATE users SET banned_at = NULL, ban_reason = '', ban_issued_by = NULL, "
+            "ban_expires_at = NULL, ban_permanent = 0 WHERE id = ?",
+            (appeal["user_id"],),
+        )
+    database.commit()
+    record_moderation_action(
+        appeal["user_id"],
+        "appeal_approved" if decision == "approved" else "appeal_rejected",
+        note or f"appeal {decision}",
+    )
+    app.logger.info(
+        "Appeal %s %s by owner id %s", appeal_id, decision, g.user["id"]
+    )
+    return jsonify(
+        result=(
+            f"Appeal {decision}. The ban has been lifted."
+            if decision == "approved"
+            else f"Appeal {decision}."
+        )
+    )
+
+
 @app.get("/proxy")
 @login_required
 def proxy():
@@ -3618,8 +3844,14 @@ def get_messages():
         return jsonify(error="Channel not found or you do not have access."), 404
     if channel["slug"] == "general" and not app.testing:
         start_scheduled_trivia(database, channel["id"])
+    after = request.args.get("after", type=int)
+    params = [channel["id"]]
+    where = "messages.channel_id = ?"
+    if after is not None:
+        where += " AND messages.id > ?"
+        params.append(after)
     rows = database.execute(
-        """
+        f"""
         SELECT messages.id, messages.user_id, users.username, users.role,
                users.avatar_filename, users.custom_tag, users.custom_tag_color,
                users.name_gradient, users.is_bot, users.is_premium,
@@ -3635,10 +3867,10 @@ def get_messages():
         LEFT JOIN messages AS reply_message
             ON reply_message.id = messages.reply_to_id
         LEFT JOIN users AS reply_user ON reply_user.id = reply_message.user_id
-        WHERE messages.channel_id = ?
-        ORDER BY messages.id DESC LIMIT 100
+        WHERE {where}
+        ORDER BY messages.id {'ASC' if after is not None else 'DESC'} LIMIT 100
         """,
-        (channel["id"],),
+        tuple(params),
     ).fetchall()
     filtered_words = []
     if channel["dm_user1"] is not None:
@@ -3652,7 +3884,7 @@ def get_messages():
     messages = []
     mention_usernames = active_mention_usernames(database)
     mention_pattern = build_mention_pattern(mention_usernames)
-    for row in reversed(rows):
+    for row in (rows if after is not None else reversed(rows)):
         message = message_dict(row, g.user["id"], g.user["role"])
         if filtered_words and any(
             contains_filtered_word(row["content"], word) for word in filtered_words
@@ -3731,15 +3963,23 @@ def mark_channel_read(database, user_id, channel_id):
         "SELECT COALESCE(MAX(id), 0) FROM messages WHERE channel_id = ?",
         (channel_id,),
     ).fetchone()[0]
-    database.execute(
-        """
-        INSERT INTO channel_reads (user_id, channel_id, last_seen_message_id)
-        VALUES (?, ?, ?)
-        ON CONFLICT(user_id, channel_id) DO UPDATE SET
-            last_seen_message_id = MAX(channel_reads.last_seen_message_id, excluded.last_seen_message_id)
-        """,
-        (user_id, channel_id, latest),
-    )
+    existing = database.execute(
+        "SELECT last_seen_message_id FROM channel_reads "
+        "WHERE user_id = ? AND channel_id = ?",
+        (user_id, channel_id),
+    ).fetchone()
+    if existing is None:
+        database.execute(
+            "INSERT INTO channel_reads (user_id, channel_id, last_seen_message_id) "
+            "VALUES (?, ?, ?)",
+            (user_id, channel_id, latest),
+        )
+    elif latest > existing["last_seen_message_id"]:
+        database.execute(
+            "UPDATE channel_reads SET last_seen_message_id = ? "
+            "WHERE user_id = ? AND channel_id = ?",
+            (latest, user_id, channel_id),
+        )
     return latest
 
 
@@ -3747,50 +3987,38 @@ def mark_channel_read(database, user_id, channel_id):
 @login_required
 def get_unread_channels():
     database = get_db()
-    channels = database.execute(
-        """
-        SELECT id, slug FROM channels
-        WHERE (is_owner_only = 0 AND is_staff = 0
-               AND dm_user1 IS NULL AND dm_user2 IS NULL)
-           OR (is_owner_only = 1 AND ? = 'Owner')
-           OR (is_staff = 1 AND ? >= ?)
-           OR dm_user1 = ? OR dm_user2 = ?
-        ORDER BY id
-        """,
-        (
-            g.user["role"],
-            ROLE_RANK[g.user["role"]],
-            ROLE_RANK["Trial Mod"],
-            g.user["id"],
-            g.user["id"],
-        ),
+    access_sql = (
+        "WHERE (is_owner_only = 0 AND is_staff = 0 "
+        "AND dm_user1 IS NULL AND dm_user2 IS NULL) "
+        "OR (is_owner_only = 1 AND ? = 'Owner') "
+        "OR (is_staff = 1 AND ? >= ?) "
+        "OR dm_user1 = ? OR dm_user2 = ?"
+    )
+    params = (
+        g.user["role"],
+        ROLE_RANK[g.user["role"]],
+        ROLE_RANK["Trial Mod"],
+        g.user["id"],
+        g.user["id"],
+    )
+    database.execute(
+        "INSERT OR IGNORE INTO channel_reads (user_id, channel_id, last_seen_message_id) "
+        "SELECT ?, id, COALESCE((SELECT MAX(id) FROM messages WHERE channel_id = channels.id), 0) "
+        f"FROM channels {access_sql}",
+        (g.user["id"],) + params,
+    )
+    rows = database.execute(
+        "SELECT channels.slug AS slug, ("
+        "SELECT COUNT(*) FROM messages WHERE messages.channel_id = channels.id "
+        "AND messages.deleted_at IS NULL "
+        "AND messages.id > channel_reads.last_seen_message_id) AS unread "
+        f"FROM channels JOIN channel_reads ON channel_reads.user_id = ? "
+        f"AND channel_reads.channel_id = channels.id {access_sql} "
+        "ORDER BY channels.id",
+        (g.user["id"],) + params,
     ).fetchall()
-    unread = {}
-    for channel in channels:
-        cursor = database.execute(
-            "SELECT last_seen_message_id FROM channel_reads "
-            "WHERE user_id = ? AND channel_id = ?",
-            (g.user["id"], channel["id"]),
-        ).fetchone()
-        if cursor is None:
-            baseline = database.execute(
-                "SELECT COALESCE(MAX(id), 0) FROM messages WHERE channel_id = ?",
-                (channel["id"],),
-            ).fetchone()[0]
-            database.execute(
-                "INSERT INTO channel_reads (user_id, channel_id, last_seen_message_id) "
-                "VALUES (?, ?, ?)",
-                (g.user["id"], channel["id"], baseline),
-            )
-            unread[channel["slug"]] = 0
-        else:
-            unread[channel["slug"]] = database.execute(
-                "SELECT COUNT(*) FROM messages "
-                "WHERE channel_id = ? AND id > ? AND deleted_at IS NULL",
-                (channel["id"], cursor["last_seen_message_id"]),
-            ).fetchone()[0]
     database.commit()
-    return jsonify(unread=unread)
+    return jsonify(unread={row["slug"]: row["unread"] for row in rows})
 
 
 @app.post("/api/channels/<channel_slug>/read")
@@ -4474,7 +4702,9 @@ def get_presence():
             item["username"].casefold(),
         )
     )
-    return jsonify(users=users)
+    online = [item for item in users if item["online"]]
+    offline = [item for item in users if not item["online"]][:50]
+    return jsonify(users=online + offline)
 
 
 @app.get("/api/owner/actions")
@@ -4862,12 +5092,53 @@ def run_staff_command():
         if command in {"/ban", "/unban"}:
             if actor_rank < ROLE_RANK["Admin"]:
                 return jsonify(error="Only Admins and above can ban users."), 403
-            banned_at = datetime.now(timezone.utc).isoformat(timespec="seconds") if command == "/ban" else None
+            if command == "/unban":
+                database.execute(
+                    "UPDATE users SET banned_at=NULL, ban_reason='', ban_issued_by=NULL, "
+                    "ban_expires_at=NULL, ban_permanent=0 WHERE id=?",
+                    (target["id"],),
+                )
+                database.commit()
+                record_moderation_action(
+                    target["id"], "unban", f"unbanned {target['username']}"
+                )
+                return jsonify(result=f"{target['username']} was unbanned.")
+            rest = args[1:]
+            permanent = True
+            duration = None
+            if rest and (
+                rest[0].lower() in {"perm", "permanent"}
+                or parse_duration(rest[0]) is not None
+            ):
+                token = rest[0]
+                rest = rest[1:]
+                if token.lower() in {"perm", "permanent"}:
+                    permanent = True
+                else:
+                    duration = parse_duration(token)
+                    permanent = False
+            reason = " ".join(rest).strip()
+            if not reason:
+                return jsonify(
+                    error="A reason is required: /ban <username> [perm|<duration>] <reason>"
+                ), 400
+            now = datetime.now(timezone.utc)
+            expires_at = (
+                (now + duration).isoformat(timespec="seconds") if duration else None
+            )
             changed = database.execute(
-                "UPDATE users SET banned_at=? WHERE id=?", (banned_at, target["id"])
+                "UPDATE users SET banned_at=?, ban_reason=?, ban_issued_by=?, "
+                "ban_expires_at=?, ban_permanent=? WHERE id=?",
+                (
+                    now.isoformat(timespec="seconds"),
+                    reason[:500],
+                    g.user["id"],
+                    expires_at,
+                    1 if permanent else 0,
+                    target["id"],
+                ),
             ).rowcount
-            reason = " ".join(args[1:]).strip() if command == "/ban" else ""
-            if command == "/ban" and changed:
+            if changed:
                 bot = database.execute(
                     "SELECT id FROM users WHERE is_bot = 1 ORDER BY id LIMIT 1"
                 ).fetchone()
@@ -4884,25 +5155,13 @@ def run_staff_command():
                             bot["id"],
                             general["id"],
                             f"🔨 {target['username']} has been banned by "
-                            f"{g.user['username']}. Reason: {reason[:300] or 'No reason provided'}",
+                            f"{g.user['username']}. Reason: {reason[:300]}",
                         ),
                     )
             database.commit()
-            details = (
-                f"banned {target['username']}: {reason[:300]}"
-                if command == "/ban" and reason
-                else (
-                    f"banned {target['username']}"
-                    if command == "/ban"
-                    else f"unbanned {target['username']}"
-                )
-            )
-            record_moderation_action(
-                target["id"],
-                "ban" if command == "/ban" else "unban",
-                details,
-            )
-            return jsonify(result=f"{target['username']} was {'banned' if command == '/ban' else 'unbanned'}.")
+            details = f"banned {target['username']}: {reason[:300]}"
+            record_moderation_action(target["id"], "ban", details)
+            return jsonify(result=f"{target['username']} was banned.")
 
     if command == "/role":
         if actor_rank < ROLE_RANK["Admin"]:
