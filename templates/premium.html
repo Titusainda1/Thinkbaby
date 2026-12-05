@@ -32,17 +32,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header>
-    <a class="brand" href="{{ url_for('index') }}">Thinkbaby</a>
-    <nav aria-label="Main navigation">
-      <a href="{{ url_for('browser_games') }}">Games</a>
-      <a href="{{ url_for('web_browser') }}">Browser</a>
-      <a href="{{ url_for('moderation_rules') }}">Rules</a>
-      <a href="{{ url_for('staff_applications') }}">Staff applications</a>
-      <a href="{{ url_for('premium') }}" aria-current="page">Premium</a>
-    </nav>
-  </header>
-  <main>
+  {% set nav_active = 'premium' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <section class="hero">
       <h1>Thinkbaby Premium</h1>
       <p class="muted">Premium features are being prepared. Subscription checkout is not available until Stripe is configured.</p>

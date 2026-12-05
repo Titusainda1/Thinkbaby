@@ -94,14 +94,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}">
-      <span class="brand-mark-wrap"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt=""></span>
-      <span>thinkbaby</span>
-    </a>
-    <a class="back" href="{{ url_for('index') }}">← Back to channels</a>
-  </header>
-  <main>
+  {% set nav_active = 'profile' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <section class="profile-card{% if profile_user['profile_background'] in profile_background_styles %} profile-background-{{ profile_user['profile_background'] }}{% endif %}" aria-label="Member profile">
       <div class="banner" aria-hidden="true"></div>
       <div class="profile-content">

@@ -14,7 +14,9 @@
   };
   const sceneMarkup = new Map();
   const instances = new Map();
+  const failedScenes = new Set();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let gsapReady = Boolean(window.gsap);
 
   function motionDisabled() {
     return reducedMotion.matches || document.body.classList.contains("reduce-motion");
@@ -102,20 +104,34 @@
   });
 
   async function addScene(element, className, fileName) {
-    if (instances.has(element)) return;
-    const markupPromise = sceneMarkup.get(fileName) || fetch(`/static/banners/${fileName}`)
+    if (instances.has(element) || failedScenes.has(element)) return;
+    const markupPromise = sceneMarkup.get(fileName) || fetch(`/static/banners/${fileName}`, { cache: "no-store" })
       .then((response) => {
         if (!response.ok) throw new Error(`Could not load ${fileName}: HTTP ${response.status}`);
         return response.text();
       });
     sceneMarkup.set(fileName, markupPromise);
-    const markup = await markupPromise;
-    if (!element.isConnected || instances.has(element)) return;
+    let markup;
+    try {
+      markup = await markupPromise;
+    } catch (error) {
+      failedScenes.add(element);
+      console.warn(`Animated banner scene could not load ${fileName}: ${error.message}. Banner will show static content.`);
+      return;
+    }
+    if (!element.isConnected || instances.has(element) || failedScenes.has(element)) return;
 
-    const scene = scopedScene(markup, `scene-${className}-${instances.size}`);
+    let scene;
+    try {
+      scene = scopedScene(markup, `scene-${className}-${instances.size}`);
+    } catch (error) {
+      failedScenes.add(element);
+      console.warn(`Animated banner scene could not parse ${fileName}: ${error.message}. Banner will show static content.`);
+      return;
+    }
     element.replaceChildren(scene);
     element.classList.add("chat-banner-scene-loaded");
-    const timeline = window.gsap ? makeTimeline(scene) : null;
+    const timeline = gsapReady ? makeTimeline(scene) : null;
     if (timeline) {
       instances.set(element, { timeline, visible: false });
       visibilityObserver.observe(element);
@@ -130,7 +146,7 @@
       if (root.querySelectorAll) elements.push(...root.querySelectorAll(`.${className}`));
       elements.forEach((element) => {
         addScene(element, className, fileName).catch((error) => {
-          console.error(`Animated banner scene could not be initialized (${fileName}).`, error);
+          console.warn(`Animated banner scene could not be initialized (${fileName}): ${error.message}`);
         });
       });
     });
@@ -146,8 +162,9 @@
     });
   }
 
-  if (!window.gsap) {
-    console.error("GSAP is unavailable; animated banner scenes will remain static.");
+  gsapReady = Boolean(window.gsap);
+  if (!gsapReady) {
+    console.warn("GSAP is unavailable; animated banner scenes will remain static.");
   }
   scan(document);
   new MutationObserver((mutations) => {

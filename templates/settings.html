@@ -37,11 +37,9 @@
       document.body.classList.add("reduce-motion");
     }
   </script>
-  <header>
-    <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
-    <a class="back" href="{{ url_for('index') }}">Back to chat</a>
-  </header>
-  <main>
+  {% set nav_active = 'settings' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <section class="card">
       <h1>Personal settings</h1>
       <p>Pick an accent color for your Thinkbaby panels and profile details.</p>

@@ -468,10 +468,13 @@ class ProxyError(ValueError):
 
 def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(app.config["DATABASE"], timeout=10)
+        g.db = sqlite3.connect(app.config["DATABASE"], timeout=30)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
-        g.db.execute("PRAGMA busy_timeout = 10000")
+        g.db.execute("PRAGMA busy_timeout = 30000")
+        g.db.execute("PRAGMA journal_mode = WAL")
+        g.db.execute("PRAGMA synchronous = NORMAL")
+        g.db.execute("PRAGMA cache_size = -64000")
     return g.db
 
 
@@ -1380,8 +1383,43 @@ def csrf_token():
     return token
 
 
+# Simple in-memory rate limiter for API endpoints
+_rate_limit_store = {}
+_rate_limit_lock = threading.Lock()
+
+def check_rate_limit(identifier, max_requests, window_seconds):
+    """Check if a request should be rate limited. Returns True if allowed."""
+    now = time.monotonic()
+    with _rate_limit_lock:
+        # Clean old entries
+        cutoff = now - window_seconds
+        _rate_limit_store[identifier] = [
+            t for t in _rate_limit_store.get(identifier, [])
+            if t > cutoff
+        ]
+        requests = _rate_limit_store.get(identifier, [])
+        if len(requests) >= max_requests:
+            return False
+        requests.append(now)
+        _rate_limit_store[identifier] = requests
+        return True
+
+
 @app.before_request
 def load_user_and_check_csrf():
+    # Rate limit API endpoints
+    if request.path.startswith("/api/"):
+        ip = request.remote_addr or "unknown"
+        endpoint = request.endpoint or "unknown"
+        key = f"api:{ip}:{endpoint}"
+        # Different limits for different endpoint types
+        if any(ep in endpoint for ep in ("message", "trivia", "soundboard", "tip", "shop")):
+            if not check_rate_limit(key, max_requests=30, window_seconds=60):
+                return jsonify(error="Rate limit exceeded. Please slow down."), 429
+        else:
+            if not check_rate_limit(key, max_requests=60, window_seconds=60):
+                return jsonify(error="Rate limit exceeded. Please slow down."), 429
+
     user_id = session.get("user_id")
     database = get_db()
     database.execute(
@@ -1478,6 +1516,15 @@ def add_template_helpers():
 def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+
+    # Cache static assets aggressively
+    if request.endpoint == "static":
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif request.endpoint in {"index", "shop", "profile", "settings", "games", "leaderboard"}:
+        response.headers["Cache-Control"] = "private, max-age=60"
+    elif request.endpoint and request.endpoint.startswith("api/"):
+        response.headers["Cache-Control"] = "private, max-age=0, must-revalidate"
+
     connect_sources = "'self'"
     frame_sources = "'self'"
     script_sources = "'self' 'unsafe-inline'"
@@ -2105,6 +2152,17 @@ def index():
         coins=g.user["coins"],
         pending_application_count=pending_application_count,
     )
+
+
+@app.get("/health")
+def health():
+    """Health check endpoint for load balancers and monitoring."""
+    try:
+        database = get_db()
+        database.execute("SELECT 1").fetchone()
+        return jsonify(status="ok", database="connected"), 200
+    except Exception as exc:
+        return jsonify(status="error", database=str(exc)), 503
 
 
 @app.get("/uploads/<path:filename>")

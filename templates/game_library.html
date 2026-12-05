@@ -47,17 +47,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header>
-    <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <nav class="header-links" aria-label="Thinkbaby pages">
-      <a href="{{ url_for('browser_games') }}" aria-current="page">Games</a>
-      <a href="{{ url_for('web_browser') }}">Browser</a>
-      <a href="{{ url_for('moderation_rules') }}">Rules</a>
-      <a href="{{ url_for('staff_applications') }}">Staff applications</a>
-      <a href="{{ url_for('premium') }}">Premium</a>
-    </nav>
-  </header>
-  <main>
+  {% set nav_active = 'browser_games' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <h1>Games library</h1>
     <p class="muted">Games that allow direct embedding play here in Thinkbaby. Sources that are unavailable or restrict embedding remain listed but disabled.</p>
     <p class="muted">Games powered by <a href="https://gn-math.net" target="_blank" rel="noopener noreferrer">GN-Math</a>.</p>

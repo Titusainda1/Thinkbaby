@@ -52,11 +52,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header>
-    <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <span class="wallet">{{ icon("coin") }} <strong id="wallet-balance">{{ coins }}</strong></span>
-  </header>
-  <main>
+  {% set nav_active = 'casino' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <h1>Casino</h1>
     <p class="muted">Play with in-app coins only. Coins have no cash value.</p>
     <div class="games">

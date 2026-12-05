@@ -61,14 +61,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header>
-    <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <div style="display:flex;align-items:center;gap:12px">
-      <a href="{{ url_for('leaderboard') }}">{{ icon("chart") }} Leaderboard</a>
-      <a class="wallet" href="{{ url_for('shop') }}">{{ icon("coin") }} <strong>{{ coins }}</strong></a>
-    </div>
-  </header>
-  <main>
+  {% set nav_active = 'games' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <h1>Chess &amp; Checkers</h1>
     <p class="muted">Challenge another member to a turn-based game. These are simplified rules: chess has no check, castling, or en passant; checkers has no forced captures.</p>
     <form class="challenge-form" id="challenge-form">

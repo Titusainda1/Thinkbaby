@@ -43,17 +43,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header>
-    <a class="brand" href="{{ url_for('index') }}">Thinkbaby</a>
-    <nav aria-label="Main navigation">
-      <a href="{{ url_for('browser_games') }}">Games</a>
-      <a href="{{ url_for('web_browser') }}">Browser</a>
-      <a href="{{ url_for('moderation_rules') }}">Rules</a>
-      <a href="{{ url_for('staff_applications') }}" aria-current="page">Staff applications</a>
-      <a href="{{ url_for('premium') }}">Premium</a>
-    </nav>
-  </header>
-  <main>
+  {% set nav_active = 'staff_applications' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <h1>Staff applications</h1>
     <p class="muted">Applications are stored privately in Thinkbaby and reviewed only by Titus; no email is sent. Applying does not guarantee a staff role. Please answer honestly and use examples where you can.</p>
     {% with messages = get_flashed_messages(with_categories=true) %}

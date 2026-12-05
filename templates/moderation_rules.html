@@ -27,17 +27,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header>
-    <a class="brand" href="{{ url_for('index') }}">Thinkbaby</a>
-    <nav aria-label="Main navigation">
-      <a href="{{ url_for('browser_games') }}">Games</a>
-      <a href="{{ url_for('web_browser') }}">Browser</a>
-      <a href="{{ url_for('moderation_rules') }}" aria-current="page">Rules</a>
-      <a href="{{ url_for('staff_applications') }}">Staff applications</a>
-      <a href="{{ url_for('premium') }}">Premium</a>
-    </nav>
-  </header>
-  <main>
+  {% set nav_active = 'moderation_rules' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <h1>Community and moderation rules</h1>
     <p class="intro">Help keep Thinkbaby welcoming and safe. These rules apply in chat, direct messages, profiles, and other community features.</p>
     <ol class="rules">

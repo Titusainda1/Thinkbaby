@@ -90,14 +90,9 @@
       document.body.classList.add("reduce-motion");
     }
   </script>
-  <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='thinkbaby.png') }}" alt="">thinkbaby</a>
-    <div style="display:flex;align-items:center;gap:12px">
-      <span class="wallet">{{ icon("coin") }} <strong id="wallet-balance">{{ coins }}</strong></span>
-      <a class="back" href="{{ url_for('index') }}">← Back</a>
-    </div>
-  </header>
-  <main>
+  {% set nav_active = 'shop' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <h1>Thinkbaby Shop</h1>
     <div class="subtitle">Shop tags, moving name colors, profile themes, and chat banners that appear only beside live profiles.</div>
     <div id="shop-error" role="alert"></div>

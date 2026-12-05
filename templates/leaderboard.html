@@ -35,11 +35,9 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='thinkbaby-theme.css') }}">
 </head>
 <body>
-  <header>
-    <a href="{{ url_for('index') }}">← Thinkbaby</a>
-    <a class="wallet" href="{{ url_for('shop') }}">{{ icon("coin") }} <strong>{{ coins }}</strong></a>
-  </header>
-  <main>
+  {% set nav_active = 'leaderboard' %}
+  {% include "_nav.html" %}
+  <main id="main-content">
     <h1>Chess, Checkers &amp; Community Leaderboard</h1>
     <p class="muted">Game wins rank first. Each rating starts at 500. Messages earn 10 XP, game wins earn 50 XP, and the next level costs 100 × your current level XP.</p>
     {% if leaderboard %}

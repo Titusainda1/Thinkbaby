@@ -5,6 +5,7 @@
   const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js";
   const VANTA_CLOUDS_URL = "https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.clouds.min.js";
   const VANTA_FOG_URL = "https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.fog.min.js";
+  const CDN_TIMEOUT_MS = 8000;
   const WEATHER_TYPES = new Map([
     ["chat-banner-banner-category-5-hurricane", "hurricane"],
     ["chat-banner-banner-supercell-thunderstorm", "storm"],
@@ -19,6 +20,7 @@
   const visibleInstances = new Set();
   const instanceByElement = new WeakMap();
   const dependencyPromises = new Map();
+  const cdnFailed = new Set();
   const resizeObserver = "ResizeObserver" in window
     ? new ResizeObserver((entries) => {
       entries.forEach((entry) => {
@@ -85,21 +87,62 @@
       && !reducedMotion.matches;
   }
 
-  function loadDependency(name, url, ready) {
-    if (ready()) return Promise.resolve();
-    if (dependencyPromises.has(name)) return dependencyPromises.get(name);
-
-    const promise = new Promise((resolve, reject) => {
+  function loadScriptWithTimeout(url, timeoutMs = CDN_TIMEOUT_MS) {
+    return new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.async = true;
       script.src = url;
-      script.dataset.weatherDependency = name;
-      script.onload = () => {
-        if (ready()) resolve();
-        else reject(new Error(`${name} loaded without its expected global.`));
+      let settled = false;
+      const cleanup = () => {
+        if (!settled) {
+          settled = true;
+          script.onload = null;
+          script.onerror = null;
+          script.onabort = null;
+          clearTimeout(timer);
+          try { document.head.removeChild(script); } catch { /* ignore */ }
+        }
       };
-      script.onerror = () => reject(new Error(`${name} could not be downloaded.`));
+      const timer = setTimeout(() => {
+        reject(new Error(`Timeout loading ${url}`));
+        cleanup();
+      }, timeoutMs);
+      script.onload = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+      script.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error(`Failed to load ${url}`));
+        }
+      };
+      script.onabort = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error(`Aborted loading ${url}`));
+        }
+      };
       document.head.append(script);
+    });
+  }
+
+  function loadDependency(name, url, ready) {
+    if (ready()) return Promise.resolve();
+    if (cdnFailed.has(name)) return Promise.reject(new Error(`CDN previously failed for ${name}`));
+    if (dependencyPromises.has(name)) return dependencyPromises.get(name);
+
+    const promise = loadScriptWithTimeout(url).then(() => {
+      if (ready()) return;
+      throw new Error(`${name} loaded without its expected global.`);
+    }).catch((error) => {
+      cdnFailed.add(name);
+      throw error;
     });
     dependencyPromises.set(name, promise);
     return promise;
@@ -725,7 +768,7 @@
 
     effectPromise.catch((error) => {
       instance.failed = true;
-      console.error(`Weather renderer failed for ${instance.type}.`, error);
+      console.warn(`Weather renderer failed for ${instance.type}: ${error.message}. Banner will show static background.`);
     }).finally(() => {
       instance.starting = false;
       requestRender();
